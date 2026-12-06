@@ -4,6 +4,10 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.2.1 · 6 Dec 2026
+
+- **Safety:** loading a world file now checks everything in it, so a world file someone else made cannot run anything in your browser.
+
 ## v0.2.0 · 24 Nov 2026
 
 - **What’s new:** a changelog window. It opens once after each update, and the version number next to Controls, or the What’s new button in the pack, brings it back.

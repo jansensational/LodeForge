@@ -2142,6 +2142,9 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.2.1',date:'2026-12-06',notes:[
+    'Safety: loading a world file now checks everything in it, so a world file someone else made cannot run anything in your browser.',
+  ]},
   {v:'0.2.0',date:'2026-11-24',notes:[
     'What’s new: this window. It opens once after each update, and the version number next to Controls (or the What’s new button in the pack) brings it back.',
     'The update notice now lists what the new version brings.',
@@ -2228,14 +2231,56 @@ function serialize(){
     player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,
     unlocked:[...S.unlocked],won:S.won,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
 }
+// ---------- loading saves safely ----------
+// A save can come from a file someone else made, so nothing in it is trusted. Before a loaded world is used,
+// everything in it is reduced to plain numbers, known item and research names, and known machine types.
+// That way nothing in a save can end up running as code when the game shows it in a tooltip or the pack.
+const ID_RE=/^[a-z0-9_]{1,40}$/;
+const num=(v,d=0)=>typeof v==='number'&&isFinite(v)?v:d;
+const int=(v,d=0)=>Math.round(num(v,d));
+const isItem=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(IT,k);
+const isTech=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(TECH,k);
+const ENT_TYPES=new Set(['core',...Object.values(IT).map(t=>t.ent).filter(Boolean)]);
+function cleanCounts(o,ok){const r={};if(o&&typeof o==='object'&&!Array.isArray(o))for(const k of Object.keys(o)){if(ok(k)){const n=num(o[k]);if(n)r[k]=n;}}return r;}
+function cleanEnt(e){
+  if(!e||typeof e!=='object'||!ENT_TYPES.has(e.type)) return null;
+  const c={};
+  for(const [k,v] of Object.entries(e)){
+    if(k==='st'||k==='room') continue;                 // status text and monitor readings are rebuilt in play
+    if(typeof v==='number') c[k]=num(v);
+    else if(typeof v==='boolean'||v===null) c[k]=v;
+    else if(typeof v==='string'){ if(ID_RE.test(v)) c[k]=v; }   // ids such as 'iron_ore', 'c', 'h'
+    else if(Array.isArray(v)){
+      if(k==='items') c[k]=v.filter(it=>it&&isItem(it.item)).slice(0,8).map(it=>({item:it.item,p:num(it.p)}));
+      else if(k==='q') c[k]=v.filter(isItem).slice(0,16);
+    }
+    else if(typeof v==='object'&&(k==='inv'||k==='buf'||k==='packs')) c[k]=cleanCounts(v,isItem);
+  }
+  c.type=e.type; c.x=int(e.x,-1); c.y=int(e.y,-1);
+  return c.x>=0&&c.y>=0&&c.x<WW&&c.y<WH?c:null;
+}
+function cleanVent(v){
+  if(!v||typeof v!=='object') return null;
+  const x=int(v.x,-1), y=int(v.y,-1); if(x<0||y<0||x>=WW||y>=WH) return null;
+  return {x,y,k:Object.prototype.hasOwnProperty.call(VENT_N,v.k)?v.k:'c',rate:num(v.rate,.3),on:num(v.on,40),off:num(v.off,60),t:num(v.t),act:!!v.act};
+}
+function cleanPlayer(p){
+  const c={breath:1,hp:1}; if(p&&typeof p==='object') for(const [k,v] of Object.entries(p)){ if(typeof v==='number') c[k]=num(v); else if(typeof v==='boolean') c[k]=v; }
+  return c;
+}
 function deserialize(d){
-  if(d.v!==2) return null;
-  const tl=unb64(d.tiles); for(let i=0;i<tl.length;i++){if(tl[i]===DOORO)tl[i]=DOOR;if(tl[i]===AIRLOCKO)tl[i]=AIRLOCK;}
-  return {v:2,seed:d.seed,tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
-    vents:d.vents,core:d.core,
-    ents:new Map(d.ents.map(e=>[e.y*WW+e.x,e])),player:Object.assign({breath:1,hp:1},d.player),inv:d.inv,hotbar:d.hotbar,sel:d.sel||0,rot:d.rot||1,lrot:d.lrot||-1,
-    goal:d.goal||0,delivered:d.delivered||{},unlocked:new Set(d.unlocked||[]),won:!!d.won,time:d.time||0,
-    research:d.research||{active:null,prog:{}},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
+  if(!d||d.v!==2||typeof d.tiles!=='string') return null;
+  const tl=unb64(d.tiles); if(tl.length!==WW*WH) return null;
+  for(let i=0;i<tl.length;i++){if(tl[i]>=TP.length)tl[i]=STONE;if(tl[i]===DOORO)tl[i]=DOOR;if(tl[i]===AIRLOCKO)tl[i]=AIRLOCK;}
+  const ents=new Map(); for(const e of (Array.isArray(d.ents)?d.ents:[])){const c=cleanEnt(e);if(c)ents.set(c.y*WW+c.x,c);}
+  const hotbar=Array.from({length:9},(_,k)=>Array.isArray(d.hotbar)&&isItem(d.hotbar[k])?d.hotbar[k]:null);
+  const core=d.core&&typeof d.core==='object'?{x:int(d.core.x,WW>>1),y:int(d.core.y,117)}:{x:WW>>1,y:117};
+  const R=d.research&&typeof d.research==='object'?d.research:{};
+  return {v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
+    vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
+    ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
+    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won,time:num(d.time),
+    research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(serialize()));}catch(err){}}
 

@@ -1,1 +1,1 @@
-{"version": "0.2.0", "date": "2026-11-24", "notes": ["What’s new: a changelog window that opens once after each update, and again from the version number or the pack.", "The update notice now lists what the new version brings."]}
+{"version": "0.2.1", "date": "2026-12-06", "notes": ["Safety: loading a world file now checks everything in it, so a world file someone else made cannot run anything in your browser."]}

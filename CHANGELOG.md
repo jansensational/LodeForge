@@ -4,6 +4,10 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.3 · 22 Dec 2026
+
+- **Shorter reach:** you can mine, build and use machines within 4.5 tiles of the dwarf, down from 7.5. Long arms research now adds 2 tiles, for 6.5.
+
 ## v0.3.2 · 22 Dec 2026
 
 - **Research tooltips:** hover a topic to see what it unlocks and how to craft it, what it still needs, and what it leads to.

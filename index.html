@@ -393,7 +393,7 @@ const TECHS = [
   {id:'splitting', n:'Water splitting', desc:'The Galvanic still: sparks split water casks into oxygen and hydrogen.', cost:10, packs:['survey'], req:[]},
   {id:'edrill', n:'Spark drills', desc:'Drills that run on power, need no oxygen and mine twice as fast.', cost:15, packs:['survey'], req:[]},
   {id:'lamps', n:'Mote lamps', desc:'Bottled motes: bright lamps that need no air.', cost:8, packs:['survey'], req:[]},
-  {id:'reach', n:'Long arms', desc:'+3 tiles of reach for mining and building.', cost:10, packs:['survey'], req:[]},
+  {id:'reach', n:'Long arms', desc:'+2 tiles of reach for mining, building and using machines: 6.5 tiles instead of 4.5.', cost:10, packs:['survey'], req:[]},
   {id:'fast_belts', n:'Greased belts', desc:'Every belt and lift moves 60% faster.', cost:20, packs:['survey','schematic'], req:['drafting']},
   {id:'smelting', n:'Bellows smelters', desc:'Smelters work 50% faster, get 6 smelts per coal and need a third less oxygen.', cost:20, packs:['survey','schematic'], req:['drafting']},
   {id:'gaspower', n:'Gas engines', desc:'Burn methane or hydrogen canisters for 110 kW. Hydrogen burns clean: it only makes water.', cost:25, packs:['survey','schematic'], req:['drafting']},
@@ -450,7 +450,7 @@ const GOALS = [
   {title:'Teach it motion', need:{gear:40,circuit:25}, unlock:'cell', text:'Unlocks Rune cores on the Clockwork bench.'},
   {title:'Wake the Deep Forge', need:{cell:12}, unlock:null, text:'Finishes the Lodeforge.'},
 ];
-const GAP=.34, DRILL_T=1.6, SMELT_T=2.0, REACH=7.5, GRAV=42, JUMP=14.2, MOVE=6.2;
+const GAP=.34, DRILL_T=1.6, SMELT_T=2.0, REACH=4.5, GRAV=42, JUMP=14.2, MOVE=6.2;
 
 // ---------- noise ----------
 function hash(x,y,s){let h=(Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(s|0,982451653))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296;}
@@ -1273,7 +1273,7 @@ function checkGoal(){
 }
 
 // ---------- player actions ----------
-function inReach(tx,ty){const p=S.player,r=REACH+(has('reach')?3:0);const dx=tx+.5-(p.x+p.w/2),dy=ty+.5-(p.y+p.h/2);return dx*dx+dy*dy<=r*r;}
+function inReach(tx,ty){const p=S.player,r=REACH+(has('reach')?2:0);const dx=tx+.5-(p.x+p.w/2),dy=ty+.5-(p.y+p.h/2);return dx*dx+dy*dy<=r*r;}
 function playerOverlaps(tx,ty){const p=S.player;return p.x<tx+1&&p.x+p.w>tx&&p.y<ty+1&&p.y+p.h>ty;}
 function hasSupport(tx,ty){
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const t=tileAt(tx+dx,ty+dy);if(t!==AIR&&t!==LEAF)return true;if(entAt(tx+dx,ty+dy))return true;}
@@ -2249,6 +2249,9 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.3.3',date:'2026-12-22',notes:[
+    'Shorter reach: you can mine, build and use machines within 4.5 tiles of the dwarf, down from 7.5. Long arms research now adds 2 tiles, for 6.5.',
+  ]},
   {v:'0.3.2',date:'2026-12-22',notes:[
     'Research tooltips: hover a topic to see what it unlocks and how to craft it, what it still needs, and what it leads to.',
     'Fixed: T, Tab and C no longer open screens underneath the What’s new window.',

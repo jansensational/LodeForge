@@ -4,6 +4,10 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.5 · 22 Dec 2026
+
+- **Clear line for everything:** placing blocks and machines, and using machines with E, F and Q, now need a clear line from the dwarf too, the same as mining.
+
 ## v0.3.4 · 22 Dec 2026
 
 - **Mining needs a clear line:** you can only mine a block or machine the dwarf can see, with no solid rock in between. Dig the nearer rock first.

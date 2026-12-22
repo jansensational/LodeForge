@@ -1,1 +1,1 @@
-{"version": "0.3.4", "date": "2026-12-22", "notes": ["Mining needs a clear line: you can only mine a block or machine the dwarf can see, with no solid rock in between. Dig the nearer rock first.", "A block that is in reach but walled off shows a red crossed-out cursor."]}
+{"version": "0.3.5", "date": "2026-12-22", "notes": ["Placing blocks and machines, and using machines with E, F and Q, now need a clear line from the dwarf too, the same as mining."]}

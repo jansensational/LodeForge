@@ -1273,7 +1273,7 @@ function checkGoal(){
 }
 
 // ---------- player actions ----------
-// Mining needs a clear line. A block (or machine) can be mined when a straight line from the dwarf's eyes,
+// Mining, placing and using machines all need a clear line. A spot can be reached when a straight line from the dwarf's eyes,
 // chest or feet reaches its middle, one of its faces or one of its four quarters without crossing a solid block on the way.
 // Several lines are tried so that a block whose face you can plainly see around a corner still counts.
 function rayClear(ox,oy,x1,y1,tx,ty){
@@ -1333,6 +1333,7 @@ function tryPlace(tx,ty){
   const id=S.hotbar[S.sel]; if(!id||!have(id)) return false;
   const it=IT[id]; if(it.place===undefined&&!it.ent) return false;
   if(tx<0||ty<0||tx>=WW||ty>=WH||!inReach(tx,ty)) return false;
+  if(!clearLine(tx,ty)){ if(S.tiles[ty*WW+tx]===AIR&&!S.ents.has(ty*WW+tx)&&S.time-blockedT>4){blockedT=S.time;toast('Something is in the way. You need a clear line from the dwarf to that spot.');} return false; }
   const i=ty*WW+tx; if(S.tiles[i]!==AIR||S.ents.has(i)) return false;
   if(it.place!==undefined){
     if(TP[it.place].solid&&(playerOverlaps(tx,ty)||!hasSupport(tx,ty))) return false;
@@ -1984,7 +1985,7 @@ function render(){
     gr.addColorStop(0,'rgba(60,0,0,0)');gr.addColorStop(1,`rgba(60,0,0,${a})`);g.fillStyle=gr;g.fillRect(0,0,vw,vh);}
   // cursor
   if(mouse.in&&!uiOpen()){
-    const {tx,ty}=mouseTile(), px=tx*T-camX, py=ty*T-camY, ok=inReach(tx,ty);
+    const {tx,ty}=mouseTile(), px=tx*T-camX, py=ty*T-camY, near=inReach(tx,ty), ok=near&&clearLine(tx,ty); // ok: in reach with a clear line
     const id=S.hotbar[S.sel], it=id&&IT[id];
     const empty=tileAt(tx,ty)===AIR&&!entAt(tx,ty);
     if(it&&it.ent&&(it.ent==='pole'||PRODUCER[it.ent]||CONSUMER[it.ent])){
@@ -2009,8 +2010,8 @@ function render(){
       g.globalAlpha=1;
     }
     // in reach but walled off: red, with a cross, so it reads differently from "too far"
-    const walled=ok&&!empty&&!clearLine(tx,ty);
-    g.strokeStyle=ok&&!walled?'rgba(242,160,61,.9)':'rgba(227,107,93,.7)';g.lineWidth=2;g.strokeRect(px+1,py+1,T-2,T-2);
+    const walled=near&&!ok;
+    g.strokeStyle=ok?'rgba(242,160,61,.9)':'rgba(227,107,93,.7)';g.lineWidth=2;g.strokeRect(px+1,py+1,T-2,T-2);
     if(walled){g.beginPath();g.moveTo(px+4,py+4);g.lineTo(px+T-4,py+T-4);g.moveTo(px+T-4,py+4);g.lineTo(px+4,py+T-4);g.stroke();}
     if(mine){const mx=mine.x*T-camX,my=mine.y*T-camY;g.fillStyle='rgba(0,0,0,.45)';g.fillRect(mx,my+T-4,T,4);g.fillStyle='#f2a03d';g.fillRect(mx,my+T-4,T*clamp(mine.p,0,1),4);
       g.strokeStyle='rgba(20,15,10,.7)';g.lineWidth=1.5;g.beginPath();const c=mine.p;
@@ -2279,6 +2280,9 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.3.5',date:'2026-12-22',notes:[
+    'Placing blocks and machines, and using machines with E, F and Q, now need a clear line from the dwarf too, the same as mining.',
+  ]},
   {v:'0.3.4',date:'2026-12-22',notes:[
     'Mining needs a clear line: you can only mine a block or machine the dwarf can see, with no solid rock in between. Dig the nearer rock first.',
     'A block that is in reach but walled off shows a red crossed-out cursor.',
@@ -2551,6 +2555,7 @@ function onKey(e,down){
   if(['KeyE','KeyF','KeyQ'].includes(e.code)){
     if(!ent){toast('Point at a machine first');return;}
     if(!inReach(tx,ty)){toast('Too far away');return;}
+    if(!clearLine(tx,ty)){toast('Something is in the way. You need a clear line from the dwarf to that spot.');return;}
     if(e.code==='KeyE'&&ent.type!=='core') collect(ent);
     if(e.code==='KeyF') insert(ent);
     if(e.code==='KeyQ'){

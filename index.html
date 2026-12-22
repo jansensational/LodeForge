@@ -361,6 +361,21 @@ function itemTip(id,extra){
   const n=have(id), use=it.ent||it.place!==undefined?'Right-click in the world to place it'+(it.ent&&!NODIR.has(it.ent)?' · R flips its direction':''):'';
   return `<div class="t">${it.n}</div><div class="m">${DESC[id]||''}</div><div class="s">${n?'You carry '+n:'You carry none'}${use&&n?' · '+use:''}</div>${extra?`<div class="m">${extra}</div>`:''}`;
 }
+// research tooltip: what the topic gives you (with each new item's recipe), what it costs, and where it leads
+function techTip(id){
+  const tc=TECH[id]; if(!tc) return '';
+  const R=S.research, done=has(id), prog=R.prog[id]||0, left=Math.max(0,tc.cost-prog);
+  const ingr=r=>Object.entries(r.in).map(([k,v])=>v+' '+IT[k].n.toLowerCase()).join(', ');
+  const seen=new Set(), gives=[];
+  for(const r of HAND) if(r.lock===id&&!seen.has(r.out)){seen.add(r.out);gives.push(`<div class="m"><b>${IT[r.out].n}${r.n>1?' ×'+r.n:''}</b> · ${DESC[r.out]||''} Craft from ${ingr(r)}.</div>`);}
+  const packs=tc.packs.map(k=>`${left} ${IT[k].n.toLowerCase()} (you carry ${have(k)})`).join(' + ');
+  const leads=TECHS.filter(t=>t.req.includes(id)).map(t=>t.n);
+  const status=done?'Researched':R.active===id?`In progress: ${prog} of ${tc.cost}`:tc.req.some(r=>!has(r))?'Locked: research '+tc.req.filter(r=>!has(r)).map(r=>TECH[r].n).join(' and ')+' first':prog?`Paused at ${prog} of ${tc.cost}`:'Ready to research';
+  return `<div class="t">${tc.n}</div><div class="s">${status}</div><div class="m">${tc.desc}</div>`
+    +(gives.length?`<div class="s">Unlocks in the pack</div>${gives.join('')}`:'')
+    +(done?'':`<div class="s">Still needs</div><div class="m">${packs}, fed to a powered Scriptorium. About ${left*4} seconds with one Scriptorium.</div>`)
+    +(leads.length?`<div class="s">Leads to</div><div class="m">${leads.join(', ')}</div>`:'');
+}
 const NODIR = new Set(['chest','pole','generator','motecoil','lab','lamp','candle','still','airvent','gasgen','sensor','planter','monitor','airlock']);
 const PRODUCER = {generator:90, gasgen:110, motecoil:20};
 const CONSUMER = {assembler:30, lab:40, edrill:25, lamp:2, pump:20, still:40, monitor:5, airlock:3};
@@ -2076,7 +2091,7 @@ function buildResearch(){
   const R=S.research, box=$('techs'); box.innerHTML='';
   for(const tc of TECHS){
     const done=has(tc.id), act=R.active===tc.id, missing=tc.req.filter(r=>!has(r)), prog=R.prog[tc.id]||0;
-    const d=document.createElement('div'); d.className='tech'+(done?' done':'')+(act?' active':'');
+    const d=document.createElement('div'); d.className='tech'+(done?' done':'')+(act?' active':''); d.dataset.tech=tc.id;
     d.innerHTML=`<div class="nm">${tc.n}</div><div class="ds">${tc.desc}</div>
       <div class="cost">${tc.cost} ×&nbsp;${tc.packs.map(k=>`<img alt="" src="${ICON[k]}">${IT[k].n}`).join(' + ')}</div>
       <div class="bar"><i style="width:${done?100:(prog/tc.cost*100).toFixed(1)}%"></i></div>`;
@@ -2088,7 +2103,7 @@ function buildResearch(){
     d.appendChild(b); box.appendChild(d);
   }
 }
-function setResearch(open){resOpen=open;$('research').hidden=!open;if(open){setPack(false);resOpen=true;$('research').hidden=false;buildResearch();}mouse.left=mouse.right=false;}
+function setResearch(open){resOpen=open;if(!open)uiTip=null;$('research').hidden=!open;if(open){setPack(false);resOpen=true;$('research').hidden=false;buildResearch();}mouse.left=mouse.right=false;}
 function buildPack(){
   const inv=$('inv'); inv.innerHTML='';
   for(const id of ITEM_ORDER){
@@ -2128,12 +2143,12 @@ function roomLines(r){
 // the slot the mouse is over, in the hotbar, the pack or the crafting list (null when over none)
 let uiTip=null;
 function trackUiTip(e){
-  const el=e.target&&e.target.closest?e.target.closest('[data-tip]'):null;
-  uiTip=el?{id:el.dataset.tip,slot:el.dataset.slot,pack:!!el.dataset.pack,rec:!!el.dataset.rec,x:e.clientX,y:e.clientY,top:el.getBoundingClientRect().top}:null;
+  const el=e.target&&e.target.closest?e.target.closest('[data-tip],[data-tech]'):null;
+  uiTip=el?{id:el.dataset.tip,tech:el.dataset.tech,slot:el.dataset.slot,pack:!!el.dataset.pack,rec:!!el.dataset.rec,x:e.clientX,y:e.clientY,top:el.getBoundingClientRect().top}:null;
 }
 function showUiTip(tip){
   const u=uiTip, sel=S.sel+1;
-  tip.innerHTML=u.id?itemTip(u.id,u.slot?'Slot '+u.slot+' · press '+u.slot+' or click to select':u.pack?'Click to put it in hotbar slot '+sel:u.rec?'Shift-click Craft to make five':'')
+  tip.innerHTML=u.tech?techTip(u.tech):u.id?itemTip(u.id,u.slot?'Slot '+u.slot+' · press '+u.slot+' or click to select':u.pack?'Click to put it in hotbar slot '+sel:u.rec?'Shift-click Craft to make five':'')
     :`<div class="t">Empty slot ${u.slot}</div><div class="m">Open the pack (Tab) and click an item to put it here.</div>`;
   tip.hidden=false;
   const r=tip.getBoundingClientRect();
@@ -2234,6 +2249,10 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.3.2',date:'2026-12-22',notes:[
+    'Research tooltips: hover a topic to see what it unlocks and how to craft it, what it still needs, and what it leads to.',
+    'Fixed: T, Tab and C no longer open screens underneath the What’s new window.',
+  ]},
   {v:'0.3.1',date:'2026-12-22',notes:[
     'Tooltips: hover a hotbar slot, a pack item or a crafting recipe to see what the item is for, how many you carry and how to use it.',
   ]},
@@ -2480,6 +2499,7 @@ function onKey(e,down){
   if(!down){keys.delete(e.code);return;}
   if(e.repeat&&!['KeyA','KeyD','KeyW','Space','ArrowLeft','ArrowRight','ArrowUp'].includes(e.code)) return;
   keys.add(e.code);
+  if(newsOpen&&e.code!=='Escape') return; // What's new is showing: only Esc does anything
   if(e.code==='Tab'||e.code==='KeyC'){setPack(!packOpen);return;}
   if(e.code==='KeyT'){setResearch(!resOpen);return;}
   if(e.code==='Escape'){setPack(false);setResearch(false);setNews(false);$('win').hidden=true;return;}
@@ -2534,7 +2554,7 @@ function bindEvents(){
     if(onLiveSite()){save();writeWorldFile();setTimeout(()=>{location.href=BUILD.home+'?v='+encodeURIComponent(updateSeen);},300);}
     else window.open(BUILD.home,'_blank','noopener');
   });
-  for(const id of ['hotbar','pack']){$(id).addEventListener('mousemove',trackUiTip);$(id).addEventListener('mouseleave',()=>{uiTip=null;});}
+  for(const id of ['hotbar','pack','research']){$(id).addEventListener('mousemove',trackUiTip);$(id).addEventListener('mouseleave',()=>{uiTip=null;});}
   $('saveFile').addEventListener('click',saveWorldFile);
   $('loadFile').addEventListener('click',()=>$('loadInput').click());
   $('loadInput').addEventListener('change',async e=>{

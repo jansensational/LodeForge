@@ -4,6 +4,11 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.2 · 22 Dec 2026
+
+- **Research tooltips:** hover a topic to see what it unlocks and how to craft it, what it still needs, and what it leads to.
+- **Fixed:** T, Tab and C no longer open screens underneath the What’s new window.
+
 ## v0.3.1 · 22 Dec 2026
 
 - **Tooltips:** hover a hotbar slot, a pack item or a crafting recipe to see what the item is for, how many you carry and how to use it.

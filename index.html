@@ -1273,6 +1273,27 @@ function checkGoal(){
 }
 
 // ---------- player actions ----------
+// Mining needs a clear line. A block (or machine) can be mined when a straight line from the dwarf's eyes,
+// chest or feet reaches its middle, one of its faces or one of its four quarters without crossing a solid block on the way.
+// Several lines are tried so that a block whose face you can plainly see around a corner still counts.
+function rayClear(ox,oy,x1,y1,tx,ty){
+  let x=Math.floor(ox), y=Math.floor(oy);
+  const dx=x1-ox, dy=y1-oy, sx=dx>0?1:-1, sy=dy>0?1:-1, ix=dx?Math.abs(1/dx):Infinity, iy=dy?Math.abs(1/dy):Infinity;
+  let mx=dx?(dx>0?x+1-ox:ox-x)*ix:Infinity, my=dy?(dy>0?y+1-oy:oy-y)*iy:Infinity;
+  for(let k=0;k<48;k++){
+    if(x===tx&&y===ty) return true;
+    if(k>0&&SOL[tileAt(x,y)]) return false;        // k=0 is the dwarf's own tile
+    if(mx>1&&my>1) return false;                     // ran past the end without reaching it
+    if(mx<my){x+=sx;mx+=ix;} else {y+=sy;my+=iy;}
+  }
+  return false;
+}
+const AIM=[[.5,.5],[.08,.5],[.92,.5],[.5,.08],[.5,.92],[.2,.2],[.8,.2],[.2,.8],[.8,.8]]; // middle, just inside each face, and the four quarters
+function clearLine(tx,ty){
+  const p=S.player, ox=p.x+p.w/2;
+  for(const oy of [p.y+.35,p.y+p.h/2,p.y+p.h-.25]) for(const [ax,ay] of AIM) if(rayClear(ox,oy,tx+ax,ty+ay,tx,ty)) return true;
+  return false;
+}
 function inReach(tx,ty){const p=S.player,r=REACH+(has('reach')?2:0);const dx=tx+.5-(p.x+p.w/2),dy=ty+.5-(p.y+p.h/2);return dx*dx+dy*dy<=r*r;}
 function playerOverlaps(tx,ty){const p=S.player;return p.x<tx+1&&p.x+p.w>tx&&p.y<ty+1&&p.y+p.h>ty;}
 function hasSupport(tx,ty){
@@ -1428,6 +1449,7 @@ const keys=new Set();
 const mouse={sx:-1,sy:-1,left:false,right:false,in:false};
 let mine=null, lastPlace=-1;
 function mouseTile(){return {tx:Math.floor((mouse.sx+camX)/T),ty:Math.floor((mouse.sy+camY)/T)};}
+let blockedT=-99;
 function handleMining(dt){
   if(!mouse.left||!mouse.in){mine=null;return;}
   const {tx,ty}=mouseTile();
@@ -1436,6 +1458,11 @@ function handleMining(dt){
   let hard;
   if(e){if(e.type==='core'){mine=null;return;}hard=.35;}
   else{const t=tileAt(tx,ty);if(t===AIR||!isFinite(TP[t].hard)){mine=null;return;}hard=TP[t].hard;}
+  if(!clearLine(tx,ty)){
+    mine=null;
+    if(S.time-blockedT>4){blockedT=S.time;toast('Something is in the way. Mining needs a clear line from the dwarf to the block: dig the nearer rock first.');}
+    return;
+  }
   if(!mine||mine.i!==i) mine={i,x:tx,y:ty,p:0};
   mine.p+=dt/hard;
   if(mine.p>=1){mine=null;if(e)removeEnt(e);else breakTile(tx,ty);}
@@ -1981,7 +2008,10 @@ function render(){
       else g.drawImage(TEX[it.place][0],px,py,T,T);
       g.globalAlpha=1;
     }
-    g.strokeStyle=ok?'rgba(242,160,61,.9)':'rgba(227,107,93,.7)';g.lineWidth=2;g.strokeRect(px+1,py+1,T-2,T-2);
+    // in reach but walled off: red, with a cross, so it reads differently from "too far"
+    const walled=ok&&!empty&&!clearLine(tx,ty);
+    g.strokeStyle=ok&&!walled?'rgba(242,160,61,.9)':'rgba(227,107,93,.7)';g.lineWidth=2;g.strokeRect(px+1,py+1,T-2,T-2);
+    if(walled){g.beginPath();g.moveTo(px+4,py+4);g.lineTo(px+T-4,py+T-4);g.moveTo(px+T-4,py+4);g.lineTo(px+4,py+T-4);g.stroke();}
     if(mine){const mx=mine.x*T-camX,my=mine.y*T-camY;g.fillStyle='rgba(0,0,0,.45)';g.fillRect(mx,my+T-4,T,4);g.fillStyle='#f2a03d';g.fillRect(mx,my+T-4,T*clamp(mine.p,0,1),4);
       g.strokeStyle='rgba(20,15,10,.7)';g.lineWidth=1.5;g.beginPath();const c=mine.p;
       if(c>.25){g.moveTo(mx+T*.5,my+T*.5);g.lineTo(mx+T*.2,my+T*.25);}
@@ -2249,6 +2279,10 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.3.4',date:'2026-12-22',notes:[
+    'Mining needs a clear line: you can only mine a block or machine the dwarf can see, with no solid rock in between. Dig the nearer rock first.',
+    'A block that is in reach but walled off shows a red crossed-out cursor.',
+  ]},
   {v:'0.3.3',date:'2026-12-22',notes:[
     'Shorter reach: you can mine, build and use machines within 4.5 tiles of the dwarf, down from 7.5. Long arms research now adds 2 tiles, for 6.5.',
   ]},

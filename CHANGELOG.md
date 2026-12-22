@@ -4,6 +4,11 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.4 · 22 Dec 2026
+
+- **Mining needs a clear line:** you can only mine a block or machine the dwarf can see, with no solid rock in between. Dig the nearer rock first.
+- **Blocked cursor:** a block that is in reach but walled off shows a red crossed-out cursor.
+
 ## v0.3.3 · 22 Dec 2026
 
 - **Shorter reach:** you can mine, build and use machines within 4.5 tiles of the dwarf, down from 7.5. Long arms research now adds 2 tiles, for 6.5.

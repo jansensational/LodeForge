@@ -4,6 +4,10 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.1 · 22 Dec 2026
+
+- **Tooltips:** hover a hotbar slot, a pack item or a crafting recipe to see what the item is for, how many you carry and how to use it.
+
 ## v0.3.0 · 22 Dec 2026
 
 The first-ten-minutes pass.

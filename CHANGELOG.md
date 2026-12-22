@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.0 · 22 Dec 2026
+
+The first-ten-minutes pass.
+
+- **A gentler start:** the Great Forge now breathes enough oxygen, and its flue draws off enough CO₂, for a camp of two smelters and two burner drills through the first ten minutes. Bigger works still need planters, stills or vent caps.
+- **CO₂ in stages:** a "stuffy" warning from 0.05 bar, then poisoning from 0.1 bar that drains your breath slowly at first and faster as it rises.
+- **Air that moves:** pooled CO₂ spreads across the whole floor instead of heaping up around the fire that made it. Fires draw oxygen from two tiles around, and oxygen mixes sideways through a room, so fresh air reaches distant fires.
+- **New hints:** where to put your starting Glowmoss planter, what to do about stuffy or hot air, and what the permafrost is for.
+
 ## v0.2.1 · 6 Dec 2026
 
 - **Safety:** loading a world file now checks everything in it, so a world file someone else made cannot run anything in your browser.

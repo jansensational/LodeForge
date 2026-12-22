@@ -144,6 +144,7 @@ button.ver:hover{color:var(--text)}
 #vitals.low #brBar{background:var(--bad)}
 #airLine{margin-top:4px;font-variant-numeric:tabular-nums}
 #airLine .bad{color:var(--bad)}
+#airLine .warnair{color:var(--ember)}
 #rooms:not(:empty){margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
 #rooms .rm{margin:3px 0}
 #rooms .rm b{color:var(--text);font-weight:600}
@@ -583,7 +584,7 @@ function occupied(i){
 }
 let gasFlip=0;
 function gasStep(){
-  const o=S.go,c=S.gc,m=S.gm,h=S.gh,n=S.gn,st=S.gs,wa=S.wa,ic=S.ic,tl=S.tiles,tk=S.tk,K=.18,KD=.04,KB=.1,KT=.015,KTW=.08,KC=.35,KR=.01;
+  const o=S.go,c=S.gc,m=S.gm,h=S.gh,n=S.gn,st=S.gs,wa=S.wa,ic=S.ic,tl=S.tiles,tk=S.tk,K=.18,KD=.04,KB=.1,KT=.015,KTW=.08,KC=.35,KR=.01,KS=.3,KA=.25;
   gasFlip^=1;
   const cap=i=>o[i]+c[i]+m[i]+h[i]+n[i]+st[i]+CAPW+wa[i]*CW+ic[i]*CI;
   const mix=(a,b)=>{
@@ -638,7 +639,18 @@ function gasStep(){
       const ns=ROCK[tl[a-1]]+ROCK[tl[a+1]]+ROCK[tl[a-WW]]+ROCK[tl[a+WW]];
       if(ns){const d=rt-tk[a]; if(d>.05||d<-.05) tk[a]+=d*Math.min(.5,KR*ns/cap(a));}
       const s=gasFlip?a+1:a-1, b=a+WW;
-      if(!ROCK[tl[s]]){ if(!wet&&!SOL[tl[s]]&&wa[s]<=.9) mix(a,s); cond(a,s); }
+      if(!ROCK[tl[s]]){
+        if(!wet&&!SOL[tl[s]]&&wa[s]<=.9){
+          mix(a,s);
+          // a pooled layer of CO2 levels out sideways quickly, like a liquid (a dense-gas current), so it
+          // spreads over the whole floor instead of heaping up around the fire that made it
+          const dc=c[a]-c[s]; if(dc>.004||dc<-.004){const t=dc*KS;c[a]-=t;c[s]+=t;}
+          // air stirs itself sideways: oxygen and nitrogen trade places between neighbours, mass for mass, so
+          // fresh air reaches a distant fire without any change in pressure (and without dragging other gases along)
+          let dx=(o[a]-o[s])*KA; if(dx>.0005||dx<-.0005){ if(dx>0){if(dx>n[s])dx=n[s];} else if(-dx>n[a])dx=-n[a]; o[a]-=dx;o[s]+=dx;n[a]+=dx;n[s]-=dx; }
+        }
+        cond(a,s);
+      }
       if(!ROCK[tl[b]]){
         const gb=!SOL[tl[b]]&&wa[b]<=.9;
         if(!wet&&gb){
@@ -731,7 +743,18 @@ function displaceGas(x,y){
 //   hydrogen:       2 H2 + O2 -> 2 H2O            only steam, which condenses and drips as it cools
 // (water units match the Galvanic still: 1 water = 3 kg O2 + 1.5 kg H2)
 // Like a candle, a flame burns fully down to about 0.17 bar of oxygen, dims below that, and goes out near 0.12 bar.
-function localO2(x,y){let s=0,k=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(gasOpen(x+dx,y+dy)){s+=pp(S.go,(y+dy)*WW+x+dx);k++;}return k?s/k:0;}
+// A fire pulls a draught from all around it: it reads and draws oxygen evenly from the open air within DRAFT tiles,
+// rather than draining its own tile first.
+const DRAFT=2;
+function localO2(x,y){let s=0,k=0;for(let dy=-DRAFT;dy<=DRAFT;dy++)for(let dx=-DRAFT;dx<=DRAFT;dx++)if(gasOpen(x+dx,y+dy)){s+=pp(S.go,(y+dy)*WW+x+dx);k++;}return k?s/k:0;}
+function drawO2(x,y,a){
+  const o=S.go; let tot=0;
+  for(let dy=-DRAFT;dy<=DRAFT;dy++)for(let dx=-DRAFT;dx<=DRAFT;dx++)if(gasOpen(x+dx,y+dy)) tot+=o[(y+dy)*WW+x+dx];
+  if(tot<=0) return 0;
+  const f=Math.min(1,a/tot);
+  for(let dy=-DRAFT;dy<=DRAFT;dy++)for(let dx=-DRAFT;dx<=DRAFT;dx++)if(gasOpen(x+dx,y+dy)) o[(y+dy)*WW+x+dx]*=1-f;
+  return tot*f;
+}
 const FIRE_HEAT={c:1200,m:1350,h:1750};
 // Steam engine: a coal-fired boiler. At full load it boils STEAM_USE units of water per second (about
 // a cask every 25 s), takes STEAM_WARM seconds to raise steam from cold, and stalls if the air above
@@ -741,7 +764,7 @@ function burnAir(e,need,heatFrac=1){
   if(need<=0) return 1;
   const eff=clamp((localO2(e.x,e.y)-.12)/.05,0,1);
   if(eff<=0) return 0;
-  const got=takeGas(e.x,e.y,'o',need*eff,1);
+  const got=drawO2(e.x,e.y,need*eff);
   if(got>0){
     const fuel=e.type==='gasgen'?(e.fuelK==='h'?'h':'m'):'c';
     if(fuel==='c') addGas(e.x,e.y,'c',got);
@@ -1959,14 +1982,20 @@ function nextHint(){
   const types=new Set([...S.ents.values()].map(e=>e.type));
   const p=S.player;
   if(!p.ok) return '<b>'+p.prob+'!</b> '+AIR_WARN[p.prob]+(p.prob==='Not enough oxygen'?' Or place an <b>Air candle</b> beside you.':'');
+  const hi=Math.floor(p.y+.35)*WW+Math.floor(p.x+p.w/2);
+  if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. The air beside the <b>Great Forge</b> stays clean.';
+  if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
+  if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
   if(S.won) return 'Keep delving. Cap the far vents, split water for air, and build a rune core works that runs itself.';
   if(!types.has('drill')) return '<b>Start:</b> walk east to the pale <b>iron outcrop</b>. Select the Burner drill (1) and right-click to place it on top of the ore. Press <b>F</b> on it to load coal.';
   if(!types.has('furnace')) return '<b>Next:</b> place the Smelter on the side the drill\'s orange arrow points to. Ore flows straight in. Fuel it with <b>F</b>.';
   if(!types.has('belt')) return '<b>Next:</b> lay Belts from the smelter\'s output arrow toward the Great Forge. Belts push into whatever they run into.';
-  if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you. <b>Copper</b> lies east of the iron.';
+  if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
+  if(!types.has('planter')) return have('planter')
+    ?'<b>Clean the air:</b> you carry a <b>Glowmoss planter</b>. It turns CO₂ back into oxygen, and needs light and water. An easy spot: on the floor at the <b>west edge of the pool</b>, east of the copper, under the wall torch. It drinks from the pool by itself.'
+    :'<b>Clean the air:</b> craft a <b>Glowmoss planter</b> (Tab) from brick, dirt and stalkwood. Place it low, where CO₂ pools, within 3 tiles of a torch and beside the pool or with a water cask (F).';
   if(S.goal===0) return 'Plates on a belt that ends at the Great Forge are delivered automatically. You can also stand close and press <b>F</b> on it.';
   if(!types.has('motecoil')) return '<b>Spark motes</b> swarm the blue <b>stormcrystal</b> west of the Forge. Place a Mote coil (6) on top of it and a Spark pylon (7) beside it to catch their power.';
-  if(!types.has('planter')&&S.goal>=1) return '<b>Clean the air:</b> place your Glowmoss planter low, where CO₂ pools, next to a torch or Mote lamp and the pool or a water cask. It turns CO₂ back into oxygen. Craft more from brick, dirt and stalkwood.';
   if(S.goal>=1&&!S.madeCatwalk) return '<b>CO₂ pools on the floor.</b> Build <b>Catwalks</b> (Tab) to walk above it: gas flows through the grating. Jump up through them; hold <b>S</b> to drop down. <b>Stone doors</b> seal rooms and open as you pass.';
   if(S.madeDoor&&!types.has('airlock')&&S.goal>=1) return '<b>Doors leak</b> while you stand in them. Research <b>Rune airlocks</b> (T): powered doors you can walk through that never let gas through.';
   if(has('monitors')&&!types.has('monitor')) return '<b>Gas monitors:</b> place one in each room, inside a pylon\'s area. It reads the whole connected space every second; readouts appear under your breath bar and in gas view (<b>G</b>).';
@@ -2056,7 +2085,7 @@ function updateTip(){
   if(e){
     const dirW=e.dir>0?'right':'left';
     switch(e.type){
-      case 'core':{const g0=GOALS[S.goal];h=`<div class="t">The Great Forge</div><div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes a little oxygen into the hall.':'Awake.'}</div>`;break;}
+      case 'core':{const g0=GOALS[S.goal];h=`<div class="t">The Great Forge</div><div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes a little oxygen into the hall, and its flue draws CO₂ from around its base: the air beside it stays clean.':'Awake.'}</div>`;break;}
       case 'motecoil': h=`<div class="t">Mote coil</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div>`;break;
       case 'candle': h=`<div class="t">Air candle</div><div class="s">${e.st||''}</div><div class="m">Chlorate in the brightsalt breaks down as it burns, releasing 0.3 kg/s of oxygen</div>`;break;
       case 'still': h=`<div class="t">Galvanic still</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(1)} · ${netLine(e)}</div><div class="m">Draws water from the pool around it · F insert water casks</div>`;break;
@@ -2123,7 +2152,7 @@ function hud(dt){
     $('rooms').innerHTML=mons.map(e=>{const d=Math.round(e.x-cxp), where=Math.abs(d)<2?'here':Math.abs(d)+' tiles '+(d>0?'east':'west');
       return `<div class="rm"><b>Monitor ${where}</b>${e.room?roomLines(e.room):'<div class="m">No power: not reading</div>'}</div>`;}).join('');
     $('airLine').innerHTML=p.swim&&S.wa[hi]>.5?'<span class="bad">Underwater</span> · holding breath'
-      :`${p.ok?'Air here':'<span class="bad">'+p.prob+'</span>'} · ${pres(hi).toFixed(2)} bar · ${Math.round(S.tk[hi])} °C · O₂ ${pp(S.go,hi).toFixed(2)} · N₂ ${pp(S.gn,hi).toFixed(2)} · CO₂ ${pp(S.gc,hi).toFixed(2)}${S.gm[hi]>.05?' · CH₄ '+pp(S.gm,hi).toFixed(2):''}${S.gh[hi]>.05?' · H₂ '+pp(S.gh,hi).toFixed(2):''}${S.gs[hi]>.05?' · steam '+pp(S.gs,hi).toFixed(2):''}`;
+      :`${!p.ok?'<span class="bad">'+p.prob+'</span>':p.stuffy?'<span class="warnair">Stuffy: CO₂ rising</span>':'Air here'} · ${pres(hi).toFixed(2)} bar · ${Math.round(S.tk[hi])} °C · O₂ ${pp(S.go,hi).toFixed(2)} · N₂ ${pp(S.gn,hi).toFixed(2)} · CO₂ ${pp(S.gc,hi).toFixed(2)}${S.gm[hi]>.05?' · CH₄ '+pp(S.gm,hi).toFixed(2):''}${S.gh[hi]>.05?' · H₂ '+pp(S.gh,hi).toFixed(2):''}${S.gs[hi]>.05?' · steam '+pp(S.gs,hi).toFixed(2):''}`;
     if(packOpen&&JSON.stringify(S.inv)+[...S.unlocked].join()!==lastInvSig) buildPack();
     if(resOpen){const sig=JSON.stringify(S.research)+[...S.unlocked].join();if(sig!==lastResSig){lastResSig=sig;buildResearch();}}
   }
@@ -2142,6 +2171,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.3.0',date:'2026-12-22',notes:[
+    'A gentler start: the Great Forge now breathes enough oxygen, and its flue draws off enough CO₂, for a camp of two smelters and two burner drills through the first ten minutes. Bigger works still need planters, stills or vent caps.',
+    'CO₂ comes on in stages: a "stuffy" warning from 0.05 bar, then poisoning from 0.1 bar that drains your breath slowly at first and faster as it rises.',
+    'Pooled CO₂ spreads across the whole floor instead of heaping up around the fire that made it, and fresh air reaches distant fires: fires draw from two tiles around, and oxygen mixes sideways through a room.',
+    'New hints: where to put your starting Glowmoss planter, what to do about stuffy or hot air, and what the permafrost is for.',
+  ]},
   {v:'0.2.1',date:'2026-12-06',notes:[
     'Safety: loading a world file now checks everything in it, so a world file someone else made cannot run anything in your browser.',
   ]},
@@ -2453,7 +2488,11 @@ let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 // a space full of nitrogen has no oxygen in it. At 4 bar total the pressure itself crushes, even while
 // holding your breath.
 // Air at 60 °C or more scorches: it hurts, and you hold your breath rather than breathe it.
-const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, P_CRUSH=4;
+const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
+// CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
+// from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
+const FORGE_O2=.06, FLUE=.1; // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
+const co2Drain=c=>clamp((c-.06)/.14,.25,1);
 function airProblem(i){
   const o=pp(S.go,i), P=pres(i);
   if(S.wa[i]>=.5) return 'Underwater';
@@ -2465,19 +2504,22 @@ function airProblem(i){
   return null;
 }
 const breathable=i=>!airProblem(i);
-const AIR_WARN={'Scorching heat':'This air is 60 °C or hotter and is burning you. Get out of the heat. Hot air rises, so try lower down.','Underwater':'You are underwater. Hold your breath and swim up.','Crushing pressure':'Crushing pressure (4 bar or more) is hurting you. Get out of here.','Oxygen too rich: toxic':'Oxygen above 1.6 bar is toxic. Hold your breath and get back to normal air.','CO₂ poisoning':'CO₂ above 0.1 bar is poisoning you. Hold your breath and climb above it.','Not enough oxygen':'Not enough oxygen to breathe. You can hold your breath for about 45 seconds.'};
+const AIR_WARN={'Scorching heat':'This air is 60 °C or hotter and is burning you. Get out of the heat. Hot air rises, so try lower down.','Underwater':'You are underwater. Hold your breath and swim up.','Crushing pressure':'Crushing pressure (4 bar or more) is hurting you. Get out of here.','Oxygen too rich: toxic':'Oxygen above 1.6 bar is toxic. Hold your breath and get back to normal air.','CO₂ poisoning':'CO₂ above 0.1 bar is poisoning you, faster the more there is. It sinks: climb above it or walk away from your fires. The air by the Great Forge stays clean.','Not enough oxygen':'Not enough oxygen to breathe. You can hold your breath for about 45 seconds.'};
 function breathe(dt){
   const p=S.player, hx=Math.floor(p.x+p.w/2), hy=Math.floor(p.y+.35), i=hy*WW+hx;
   const prob=airProblem(i), ok=!prob;
   if(prob&&prob!==p.prob) toast(AIR_WARN[prob]);
   p.ok=ok; p.prob=prob;
+  const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;
+  if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar.');}
+  p.stuffy=stuffy;
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
   if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+20)/20;
   if(ok){
     const got=takeGas(hx,hy,'o',.012*dt,0); addGas(hx,hy,'c',got);
     p.breath=Math.min(1,p.breath+dt*.3); p.hp=Math.min(1,p.hp+dt*.03);
   } else {
-    p.breath=Math.max(0,p.breath-dt/45);
+    p.breath=Math.max(0,p.breath-dt/45*(prob==='CO₂ poisoning'?co2Drain(co2):1));
     if(p.breath<=0) p.hp-=dt*.1;
   }
   if(p.hp<=0){
@@ -2493,7 +2535,8 @@ function update(dt){
   while(simT>=.1){simT-=.1;gasStep();waterStep(S.tiles,S.wa,waterFlip^=1,S.tk,S.ic);}
   if(boilFx.length){const p=S.player;for(const i of boilFx){const x=i%WW,y=(i/WW)|0;if(Math.random()<.15&&Math.abs(x-p.x)<30&&Math.abs(y-p.y)<20&&S.seen[i])puff(x+.5,y+.8,'s');}boilFx=[];}
   tickVents(dt);
-  addGas(S.core.x,S.core.y-1,'o',.03*dt); // the Forge breathes a little oxygen
+  addGas(S.core.x,S.core.y-1,'o',FORGE_O2*dt); // the Forge breathes oxygen: enough for one smelter, one burner drill and the dwarf
+  takeGas(S.core.x,S.core.y,'c',FLUE*dt,5); // and its flue draws CO2 from around its base, so the air beside it stays clean
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
   updateDoors();
   monT-=dt; if(monT<=0||!mon){monT=1;scanMonitors();}

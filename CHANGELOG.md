@@ -4,6 +4,10 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.6 · 22 Dec 2026
+
+- **Feedback:** a Feedback button in the Controls card and the pack opens a window with a link to the #lodeforge channel on the GameTest Discord, plus a line of details you can copy into your message.
+
 ## v0.3.5 · 22 Dec 2026
 
 - **Clear line for everything:** placing blocks and machines, and using machines with E, F and Q, now need a clear line from the dwarf too, the same as mining.

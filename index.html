@@ -115,6 +115,14 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 button.ver{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 button.ver:hover{color:var(--text)}
 #updateNotes{flex-basis:100%;margin:2px 0 0;padding-left:18px;color:var(--muted);font-size:12px}
+#fb{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:rgba(5,6,8,.6);padding:16px}
+#fb .card{width:min(460px,100%);padding:16px;box-sizing:border-box}
+#fb .head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+#fb p{margin:8px 0;line-height:1.45}
+#fb textarea{width:100%;box-sizing:border-box;resize:none;background:#12161c;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:8px;font:12px var(--mono)}
+#fb .btns{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+#fb #fbGo{background:var(--ember);color:#1b1206;border-radius:3px;padding:6px 12px;font-weight:600;text-decoration:none}
+#help .row button{padding:1px 8px}
 #news{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:rgba(5,6,8,.6);padding:16px}
 #news .card{width:min(560px,100%);max-height:min(560px,85vh);overflow:auto;padding:16px;box-sizing:border-box}
 #news .head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
@@ -188,6 +196,7 @@ button.ver:hover{color:var(--text)}
     <div class="row"><span>Research</span><kbd>T</kbd></div>
     <div class="row"><span>Gas / heat view</span><kbd>G</kbd></div>
     <div class="row"><span>Drop off catwalk</span><kbd>S</kbd></div>
+    <div class="row"><span>Report a bug or idea</span><button class="ghost" id="fbHelp">Feedback</button></div>
   </div>
 </div>
 
@@ -204,6 +213,16 @@ button.ver:hover{color:var(--text)}
 <div id="hotbar" role="toolbar" aria-label="Hotbar"></div>
 <div id="toasts"></div>
 <div id="update" class="card" hidden role="status"><span id="updateText"></span><button id="updateGo">Save and reload</button><button class="ghost" id="updateLater">Later</button><ul id="updateNotes" hidden></ul></div>
+<div id="fb" hidden>
+  <div class="card" role="dialog" aria-label="Feedback">
+    <div class="head"><div class="eyebrow">Feedback</div><button class="ghost" id="closeFb">Close · Esc</button></div>
+    <p>Found a bug, got stuck, or have an idea? Tell us in the <b>#lodeforge</b> channel of the <b>GameTest</b> Discord server.</p>
+    <p class="small">It helps to paste these details with your message:</p>
+    <textarea id="fbDetails" readonly rows="6" aria-label="Details to paste with your feedback"></textarea>
+    <div class="btns"><button class="ghost" id="fbCopy">Copy details</button><a id="fbGo" target="_blank" rel="noopener noreferrer">Open Discord</a></div>
+    <p class="small">The link opens Discord in a new tab. Nothing is sent from the game itself.</p>
+  </div>
+</div>
 <div id="news" hidden>
   <div class="card" role="dialog" aria-label="What's new">
     <div class="head"><div class="eyebrow">What’s new</div><button class="ghost" id="closeNews">Close · Esc</button></div>
@@ -216,7 +235,7 @@ button.ver:hover{color:var(--text)}
   <div class="card" role="dialog" aria-label="Pack and crafting">
     <div class="head">
       <div><div class="eyebrow">Pack <span class="ver" id="verPack"></span></div><div class="small">Click an item to put it in the selected hotbar slot.</div></div>
-      <div id="danger"><button class="ghost" id="newsBtn">What’s new</button><button class="ghost" id="newWorld">New world</button><button class="ghost" id="closePack">Close · Tab</button></div>
+      <div id="danger"><button class="ghost" id="fbBtn">Feedback</button><button class="ghost" id="newsBtn">What’s new</button><button class="ghost" id="newWorld">New world</button><button class="ghost" id="closePack">Close · Tab</button></div>
     </div>
     <div id="worldFile">
       <span class="eyebrow">World file</span>
@@ -2051,7 +2070,7 @@ function drawPlayer(p){
 // ---------- HUD ----------
 const $=id=>document.getElementById(id);
 let invDirty=true, hudDirty=true, packOpen=false, resOpen=false, hudT=0, lastInvSig='';
-const uiOpen=()=>packOpen||resOpen||newsOpen;
+const uiOpen=()=>packOpen||resOpen||newsOpen||fbOpen;
 let lastResSig='';
 function buildHotbar(){
   const hb=$('hotbar'); hb.innerHTML='';
@@ -2280,6 +2299,9 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.3.6',date:'2026-12-22',notes:[
+    'Feedback: a Feedback button in the Controls card and the pack opens a window with a link to the #lodeforge channel on the GameTest Discord, plus a line of details you can copy into your message.',
+  ]},
   {v:'0.3.5',date:'2026-12-22',notes:[
     'Placing blocks and machines, and using machines with E, F and Q, now need a clear line from the dwarf too, the same as mining.',
   ]},
@@ -2344,6 +2366,26 @@ async function checkForUpdate(){
       $('update').hidden=false;
     }
   }catch(err){}
+}
+// Feedback: points playtesters at the Discord channel and gives them a line of details to paste.
+// It is only a link: the game sends nothing anywhere, and there is no secret address in the page.
+const FEEDBACK={url:'https://discord.gg/KHZkNGfgjK',server:'GameTest',channel:'#lodeforge'};
+let fbOpen=false;
+function browserName(){const u=navigator.userAgent;return /Edg\//.test(u)?'Edge':/Firefox\//.test(u)?'Firefox':/OPR\//.test(u)?'Opera':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'another browser';}
+function fbDetails(){
+  const types={}; for(const e of S.ents.values()) types[e.type]=(types[e.type]||0)+1;
+  const mach=Object.entries(types).filter(([k])=>k!=='core').map(([k,v])=>v+' '+k).join(', ')||'none';
+  return `Lodeforge v${BUILD.version} · ${S.won?'finished':'stage '+(S.goal+1)+' of '+GOALS.length} · ${Math.round(S.time/60)} min played · ${S.unlocked.size} unlocks · ${browserName()}${onLiveSite()?'':' · not the live site'}\nMachines: ${mach}\nAir at the dwarf: ${$('airLine').textContent}`;
+}
+function setFb(open){
+  fbOpen=open; $('fb').hidden=!open; if(!open) return;
+  setPack(false); setResearch(false);
+  $('fbDetails').value=fbDetails(); $('fbGo').href=FEEDBACK.url;
+}
+async function copyFb(){
+  const ta=$('fbDetails');
+  try{await navigator.clipboard.writeText(ta.value);toast('Details copied. Paste them into '+FEEDBACK.channel+'.');}
+  catch(err){ta.focus();ta.select();let ok=false;try{ok=document.execCommand('copy');}catch(e2){} toast(ok?'Details copied. Paste them into '+FEEDBACK.channel+'.':'Select the text and press Ctrl+C to copy it.');}
 }
 // "What's new": the whole changelog, newest first, with anything newer than the last version this browser saw marked new
 const SEEN_KEY='lodeforge-seen-version';
@@ -2540,10 +2582,10 @@ function onKey(e,down){
   if(!down){keys.delete(e.code);return;}
   if(e.repeat&&!['KeyA','KeyD','KeyW','Space','ArrowLeft','ArrowRight','ArrowUp'].includes(e.code)) return;
   keys.add(e.code);
-  if(newsOpen&&e.code!=='Escape') return; // What's new is showing: only Esc does anything
+  if((newsOpen||fbOpen)&&e.code!=='Escape') return; // What's new or Feedback is showing: only Esc does anything
   if(e.code==='Tab'||e.code==='KeyC'){setPack(!packOpen);return;}
   if(e.code==='KeyT'){setResearch(!resOpen);return;}
-  if(e.code==='Escape'){setPack(false);setResearch(false);setNews(false);$('win').hidden=true;return;}
+  if(e.code==='Escape'){setPack(false);setResearch(false);setNews(false);setFb(false);$('win').hidden=true;return;}
   if(newsOpen) return;
   if(e.code==='KeyG'){gasView=(gasView+1)%3;$('legend').hidden=gasView!==1;$('heatLegend').hidden=gasView!==2;
     const reach=has('monitors')?'you see air near you and in rooms with a powered Gas monitor':'you can only sense air within 2 tiles. Research Gas monitors (T) to read whole rooms';
@@ -2587,6 +2629,9 @@ function bindEvents(){
     S=genWorld((Math.random()*1e9)|0);indexVents();setPack(false);invDirty=hudDirty=netDirty=true;save();toast('A new hold, freshly delved.',true);
   });
   $('updateLater').addEventListener('click',()=>{$('update').hidden=true;});
+  $('fbBtn').addEventListener('click',()=>setFb(true)); $('fbHelp').addEventListener('click',()=>setFb(true));
+  $('closeFb').addEventListener('click',()=>setFb(false)); $('fbCopy').addEventListener('click',copyFb);
+  $('fb').addEventListener('mousedown',e=>{if(e.target.id==='fb')setFb(false);});
   $('verHelp').addEventListener('click',()=>setNews(true));
   $('newsBtn').addEventListener('click',()=>setNews(true));
   $('closeNews').addEventListener('click',()=>setNews(false));

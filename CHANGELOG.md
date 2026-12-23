@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.4.0 · 23 Dec 2026
+
+- **Consistent digging:** every solid block now takes the same 1.6 seconds to break by hand, the same as a Burner drill takes per ore. Torches, doors, catwalks, mushrooms and machines still come away quickly.
+- **Blasting charges:** craft two from 2 brightsalt and 1 coal. Place one, stand back, and after a 3-second fuse it destroys every block within about 2 tiles. Far faster than digging, but nothing is salvaged, ore included.
+- **Blast effects:** a blast hurts a dwarf within 4 tiles, sets off other charges nearby, and leaves a burst of hot CO₂. Machines survive it. Mine a charge before it goes off to defuse it.
+
 ## v0.3.7 · 23 Dec 2026
 
 - **Hand mining:** mining ore by hand now takes as long as a Burner drill takes per ore: 1.6 seconds for coal, copper, iron and brightsalt. Rock, dirt and machines are unchanged.

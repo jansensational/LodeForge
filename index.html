@@ -328,7 +328,7 @@ const IT = {
   survey:{n:'Delver notes'}, schematic:{n:'Rune schematic'},
   pole:{n:'Spark pylon',ent:'pole'}, motecoil:{n:'Mote coil',ent:'motecoil'}, generator:{n:'Steam engine',ent:'generator'},
   lab:{n:'Scriptorium',ent:'lab'}, edrill:{n:'Spark drill',ent:'edrill'}, lamp:{n:'Mote lamp',ent:'lamp'},
-  candle:{n:'Air candle',ent:'candle'}, still:{n:'Galvanic still',ent:'still'},
+  candle:{n:'Air candle',ent:'candle'}, charge:{n:'Blasting charge',ent:'charge'}, still:{n:'Galvanic still',ent:'still'},
   pump:{n:'Gas pump',ent:'pump'}, airvent:{n:'Air vent',ent:'airvent'}, ventcap:{n:'Vent cap',ent:'ventcap'},
   gasgen:{n:'Gas engine',ent:'gasgen'}, sensor:{n:'Echo sensor',ent:'sensor'}, planter:{n:'Glowmoss planter',ent:'planter'}, monitor:{n:'Gas monitor',ent:'monitor'}, airlock:{n:'Rune airlock',ent:'airlock'},
   can_o2:{n:'Oxygen canister'}, can_co2:{n:'CO₂ canister'}, can_gas:{n:'Methane canister'}, can_h2:{n:'Hydrogen canister'}, can_n2:{n:'Nitrogen canister'},
@@ -361,6 +361,7 @@ const DESC = {
   lab:'Turns research packs into research. Needs power. T picks the topic.',
   edrill:'A drill that runs on power: no coal, no oxygen, and twice as fast.',
   lamp:'Bright light that needs power, not air. Glowmoss planters within 4 tiles grow at full speed.',
+  charge:'Place it and stand back: after a 3-second fuse it destroys every block within about 2 tiles. Far faster than digging, but nothing can be salvaged, ore included. Mine it before it goes off to defuse it.',
   candle:'Burns for 60 seconds and releases oxygen as it does. An emergency air supply.',
   still:'Splits water into oxygen and hydrogen. Needs power, and water from a pool beside it or from casks.',
   pump:'Bottles one gas, or water, from the air around it. Needs power. Q picks which.',
@@ -395,7 +396,7 @@ function techTip(id){
     +(done?'':`<div class="s">Still needs</div><div class="m">${packs}, fed to a powered Scriptorium. About ${left*4} seconds with one Scriptorium.</div>`)
     +(leads.length?`<div class="s">Leads to</div><div class="m">${leads.join(', ')}</div>`:'');
 }
-const NODIR = new Set(['chest','pole','generator','motecoil','lab','lamp','candle','still','airvent','gasgen','sensor','planter','monitor','airlock']);
+const NODIR = new Set(['charge','chest','pole','generator','motecoil','lab','lamp','candle','still','airvent','gasgen','sensor','planter','monitor','airlock']);
 const PRODUCER = {generator:90, gasgen:110, motecoil:20};
 const CONSUMER = {assembler:30, lab:40, edrill:25, lamp:2, pump:20, still:40, monitor:5, airlock:3};
 const POLE_LINK = 7, POLE_AREA = 3, RES_T = 4;
@@ -435,6 +436,7 @@ const HAND = [
   {out:'chest',n:1,in:{wood:4}},
   {out:'torch',n:4,in:{wood:1,coal:1}},
   {out:'candle',n:2,in:{brightsalt:2,iron_plate:1}},
+  {out:'charge',n:2,in:{brightsalt:2,coal:1}},
   {out:'pole',n:2,in:{wood:1,copper_plate:1}},
   {out:'motecoil',n:1,in:{copper_plate:4,iron_plate:2}},
   {out:'assembler',n:1,in:{iron_plate:6,gear:4,circuit:3},lock:'assembler'},
@@ -992,6 +994,7 @@ function makeEnt(type,x,y,dir){
   if(type==='generator'||type==='gasgen'){e.fuel=0;e.air=1;}
   if(type==='generator'){e.water=0;e.heat=0;}
   if(type==='candle') e.left=60;
+  if(type==='charge') e.fuse=FUSE;
   if(type==='still'){e.water=0;}
   if(type==='pump'){e.f='c';e.acc=0;e.out=null;e.outN=0;}
   if(type==='ventcap'){e.acc=0;e.k=null;e.out=null;e.outN=0;}
@@ -1053,6 +1056,30 @@ function accept(e,item){
 function pushOut(e){
   if(e.outN>0){const t=entAt(e.x+e.dir,e.y);if(t&&accept(t,e.out)){e.outN--;if(!e.outN&&e.type!=='furnace')e.out=e.out;}}
 }
+// Blasting charges: brightsalt and coal packed into a keg. After the fuse it destroys every breakable block
+// (and placed fixture) within BLAST_R tiles and leaves nothing to pick up: speed in exchange for materials.
+// Machines are rune-warded and survive; the Great Forge, bedrock, vents, stormcrystal and aquifer rock cannot
+// be broken at all. The blast leaves a burst of hot CO2 and hurts a dwarf standing too close.
+const FUSE=3, BLAST_R=2.3, BLAST_HURT=4;
+function explode(e){
+  const cx=e.x, cy=e.y; S.ents.delete(cy*WW+cx);
+  let gone=0, ore=0;
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+    const d2=dx*dx+dy*dy; if(d2>BLAST_R*BLAST_R) continue;
+    const x=cx+dx, y=cy+dy; if(x<2||y<2||x>=WW-2||y>=WH-2) continue;
+    const i=y*WW+x, t=S.tiles[i];
+    if(t!==AIR&&isFinite(TP[t].hard)){ if(TP[t].ore) ore++; burst(x,y,t); S.tiles[i]=AIR; S.ore[i]=0; S.ic[i]=0; gone++; }
+    const o=S.ents.get(i); if(o&&o.type==='charge') o.fuse=Math.min(o.fuse,.12+Math.sqrt(d2)*.1); // a blast sets off its neighbours
+  }
+  addGas(cx,cy,'c',.8,400);
+  for(let k=0;k<26;k++) parts.push({x:cx+.5,y:cy+.5,vx:(Math.random()-.5)*16,vy:-Math.random()*13,life:.5+Math.random()*.5,col:k%3?'#f2a03d':'#ffe9b0'});
+  for(let k=0;k<6;k++) puff(cx+.5+(Math.random()-.5)*2,cy+.5,'c');
+  blastFlash=1;
+  const p=S.player, d=Math.hypot(p.x+p.w/2-(cx+.5),p.y+p.h/2-(cy+.5));
+  if(d<BLAST_HURT){ p.hp-=.8*(1-d/BLAST_HURT); p.vx+=(p.x+p.w/2>cx+.5?1:-1)*9*(1-d/BLAST_HURT); p.vy-=6*(1-d/BLAST_HURT); toast('The blast caught you. Stand at least '+BLAST_HURT+' tiles back.'); }
+  else toast('Blast: '+gone+' block'+(gone===1?'':'s')+' destroyed'+(ore?', '+ore+' of them ore':'')+'. Nothing to salvage.');
+}
+let blastFlash=0;
 function tickEnt(e,dt){
   switch(e.type){
     case 'belt': case 'lift': {
@@ -1146,6 +1173,11 @@ function tickEnt(e,dt){
       if(!n){e.st='Not connected: put it inside a pylon\'s shaded area';break;}
       n.cap+=PRODUCER.motecoil; e.st='Catching spark motes · 20 kW';
       if(Math.random()<dt*3&&Math.abs(e.x-S.player.x)<40) puff(e.x+.5,e.y+.6,'mote');
+      break;
+    }
+    case 'charge': {
+      e.on=true; e.fuse-=dt; e.st='Fuse lit · '+Math.max(0,e.fuse).toFixed(1)+' s';
+      if(e.fuse<=0) explode(e);
       break;
     }
     case 'candle': {
@@ -1478,8 +1510,9 @@ function handleMining(dt){
   let hard;
   if(e){if(e.type==='core'){mine=null;return;}hard=.35;}
   else{const t=tileAt(tx,ty);if(t===AIR||!isFinite(TP[t].hard)){mine=null;return;}hard=TP[t].hard;
-    // ore by hand takes as long as one Burner drill cycle (Deep bits speeds both), so a drill is never the slower way
-    if(TP[t].ore) hard=DRILL_T*(has('mining')?.7:1);}
+    // every solid block breaks in the same time by hand: one Burner drill cycle (Deep bits speeds both).
+    // Fixtures you placed (torches, doors, catwalks), mushrooms and machines still come away quickly.
+    if(TP[t].solid) hard=DRILL_T*(has('mining')?.7:1);}
   if(!clearLine(tx,ty)){
     mine=null;
     if(S.time-blockedT>4){blockedT=S.time;toast('Something is in the way. Mining needs a clear line from the dwarf to the block: dig the nearer rock first.');}
@@ -1628,6 +1661,15 @@ function drawEnt(g,type,dir,px,py,s,t,e,icon){
       const gl=on?.6+.4*Math.sin(t*9+((e&&e.x)||0)):.2;
       g.fillStyle=`rgba(150,220,255,${gl})`;g.beginPath();g.arc(px+8*u,py+2.5*u,2.2*u,0,Math.PI*2);g.fill();
       if(on){g.strokeStyle='rgba(210,245,255,.8)';g.lineWidth=.6*u;g.beginPath();const j=mod(t*7,1)*4;g.moveTo(px+8*u,py+2.5*u);g.lineTo(px+(5-j*.3)*u,py+(1+j)*u);g.lineTo(px+(3+j*.2)*u,py+3*u);g.stroke();}
+      break;}
+    case 'charge':{
+      // a banded powder keg with a fuse; the spark blinks faster as the fuse runs down
+      g.fillStyle='#7a4c26';g.fillRect(px+4*u,py+7*u,8*u,9*u);
+      g.fillStyle='#5a3418';g.fillRect(px+4*u,py+7*u,1.5*u,9*u);
+      g.fillStyle='#2f3238';g.fillRect(px+4*u,py+9*u,8*u,1.2*u);g.fillRect(px+4*u,py+13*u,8*u,1.2*u);
+      g.fillStyle='#c9bf98';g.fillRect(px+7.5*u,py+4*u,1*u,3*u);
+      const lit=!e||Math.sin(t*(10+(e?(FUSE-e.fuse)*8:0)))>0;
+      if(lit){g.fillStyle='#ffe9b0';g.fillRect(px+7*u,py+2.4*u,2*u,2*u);g.fillStyle='#f2a03d';g.fillRect(px+6.4*u,py+3*u,3.2*u,.9*u);}
       break;}
     case 'candle':{
       g.fillStyle='#e9e2c6';g.fillRect(px+5*u,py+6*u,6*u,10*u);
@@ -2001,6 +2043,7 @@ function render(){
       g.fillStyle=`rgba(${r|0},${gg|0},${b|0},${clamp(.25+P*.25,.25,.75)})`;g.fillRect(px,py,T,T);
     }
   }
+  if(blastFlash>0){g.fillStyle=`rgba(255,233,176,${blastFlash*.35})`;g.fillRect(0,0,vw,vh);}
   // gasping: the edges close in as breath runs out
   if(p.breath<.5){const a=(.5-p.breath)*1.4, gr=g.createRadialGradient(vw/2,vh/2,Math.min(vw,vh)*.25,vw/2,vh/2,Math.max(vw,vh)*.7);
     gr.addColorStop(0,'rgba(60,0,0,0)');gr.addColorStop(1,`rgba(60,0,0,${a})`);g.fillStyle=gr;g.fillRect(0,0,vw,vh);}
@@ -2217,6 +2260,7 @@ function updateTip(){
     switch(e.type){
       case 'core':{const g0=GOALS[S.goal];h=`<div class="t">The Great Forge</div><div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes a little oxygen into the hall, and its flue draws CO₂ from around its base: the air beside it stays clean.':'Awake.'}</div>`;break;}
       case 'motecoil': h=`<div class="t">Mote coil</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div>`;break;
+      case 'charge': h=`<div class="t">Blasting charge</div><div class="s">${e.st||''}</div><div class="m">Destroys every block within about 2 tiles and leaves nothing to salvage. Mine it now to defuse it.</div>`;break;
       case 'candle': h=`<div class="t">Air candle</div><div class="s">${e.st||''}</div><div class="m">Chlorate in the brightsalt breaks down as it burns, releasing 0.3 kg/s of oxygen</div>`;break;
       case 'still': h=`<div class="t">Galvanic still</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(1)} · ${netLine(e)}</div><div class="m">Draws water from the pool around it · F insert water casks</div>`;break;
       case 'pump': h=`<div class="t">Pump · ${GAS_N[e.f]} · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Filled ${e.acc.toFixed(1)} / ${e.f==='w'?1:CAN_KG} · holding ${e.outN} · ${netLine(e)}</div><div class="m">Q change gas · E take</div>`;break;
@@ -2301,6 +2345,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.4.0',date:'2026-12-23',notes:[
+    'Consistent digging: every solid block now takes the same 1.6 seconds to break by hand, the same as a Burner drill takes per ore. Torches, doors, catwalks, mushrooms and machines still come away quickly.',
+    'Blasting charges: craft two from 2 brightsalt and 1 coal. Place one, stand back, and after a 3-second fuse it destroys every block within about 2 tiles. Far faster than digging, but nothing is salvaged, ore included.',
+    'A blast hurts a dwarf within 4 tiles, sets off other charges nearby, and leaves a burst of hot CO₂. Machines survive it. Mine a charge before it goes off to defuse it.',
+  ]},
   {v:'0.3.7',date:'2026-12-23',notes:[
     'Mining ore by hand now takes as long as a Burner drill takes per ore: 1.6 seconds for coal, copper, iron and brightsalt. Rock, dirt and machines are unchanged.',
   ]},
@@ -2703,7 +2752,7 @@ function breathe(dt){
   }
   if(p.hp<=0){
     p.x=S.core.x+2.15; p.y=S.core.y-.75; p.vx=p.vy=0; p.hp=.6; p.breath=1;
-    toast('You passed out from bad air and woke at the Great Forge.',true);
+    toast('You passed out and woke at the Great Forge.',true);
   }
 }
 function update(dt){
@@ -2752,7 +2801,7 @@ function update(dt){
   handleMining(dt);
   if(mouse.right&&mouse.in&&!uiOpen()){const {tx,ty}=mouseTile();const k=ty*WW+tx;if(k!==lastPlace&&tryPlace(tx,ty))lastPlace=k;}
   for(let k=parts.length-1;k>=0;k--){const q=parts[k];q.vy+=30*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt;if(q.life<=0)parts.splice(k,1);}
-  coreFlash=Math.max(0,coreFlash-dt*2);
+  coreFlash=Math.max(0,coreFlash-dt*2); blastFlash=Math.max(0,blastFlash-dt*4);
 }
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;

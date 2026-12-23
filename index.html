@@ -585,7 +585,7 @@ function genWorld(seed){
     player:{x:SX+2.15,y:FY-1.75,vx:0,vy:0,w:.7,h:1.7,face:1,ground:false,breath:1,hp:1},
     inv:{iron_plate:12,coal:12,wood:8,stone:6,planter:1,drill:2,furnace:1,belt:24,lift:4,torch:12,chest:1,motecoil:2,pole:4,candle:4,sensor:1},
     hotbar:['drill','furnace','belt','lift','chest','motecoil','pole','candle','sensor'],
-    sel:0, rot:1, lrot:-1, goal:0, delivered:{}, unlocked:new Set(), won:false,
+    sel:0, rot:1, lrot:-1, goal:0, delivered:{}, store:{}, unlocked:new Set(), won:false,
     research:{active:null,prog:{}},
   };
 }
@@ -1045,10 +1045,13 @@ function accept(e,item){
       if(tot>=400) return false; e.inv[item]=(e.inv[item]||0)+1; return true;
     }
     case 'core': {
-      const g=GOALS[S.goal]; if(!g) return false;
-      const need=g.need[item];
+      const g=GOALS[S.goal], need=g&&g.need[item];
       if(need&&(S.delivered[item]||0)<need){S.delivered[item]=(S.delivered[item]||0)+1;coreFlash=1;checkGoal();return true;}
-      return false;
+      // Anything the Forge does not need right now is kept inside it rather than refused, so a belt never jams
+      // behind surplus. E on the Forge takes the store back; a new stage uses whatever of it that stage needs.
+      S.store[item]=(S.store[item]||0)+1; hudDirty=true;
+      if(!S.storeTold){S.storeTold=true;toast('The Great Forge is keeping surplus '+IT[item].n.toLowerCase()+' for you. Press E on the Forge to take it back.',true);}
+      return true;
     }
   }
   return false;
@@ -1316,11 +1319,14 @@ function checkGoal(){
   const g=GOALS[S.goal]; if(!g) return;
   for(const k in g.need) if((S.delivered[k]||0)<g.need[k]) return;
   S.goal++; S.delivered={};
+  const ng=GOALS[S.goal]; // the new stage takes what it needs from the Forge's store
+  if(ng) for(const k in ng.need){const u=Math.min(S.store[k]||0,ng.need[k]);if(u>0){S.delivered[k]=u;S.store[k]-=u;if(!S.store[k])delete S.store[k];}}
   if(g.unlock){S.unlocked.add(g.unlock);}
   if(g.unlock==='assembler') toast('The Great Forge stirs. The Clockwork bench is unlocked. Craft one in the Pack (Tab).',true);
   else if(g.unlock==='cell') toast('The Forge remembers its runes. Clockwork benches can now make Rune cores (Q picks the recipe).',true);
   if(S.goal>=GOALS.length){S.won=true;showWin();}
   hudDirty=true; invDirty=true;
+  checkGoal(); // in case the store already covered the whole new stage
 }
 
 // ---------- player actions ----------
@@ -2258,7 +2264,7 @@ function updateTip(){
   if(e){
     const dirW=e.dir>0?'right':'left';
     switch(e.type){
-      case 'core':{const g0=GOALS[S.goal];h=`<div class="t">The Great Forge</div><div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes a little oxygen into the hall, and its flue draws CO₂ from around its base: the air beside it stays clean.':'Awake.'}</div>`;break;}
+      case 'core':{const g0=GOALS[S.goal];const held=Object.entries(S.store).filter(([,v])=>v>0).map(([k,v])=>v+' '+IT[k].n.toLowerCase()).join(', ');h=`<div class="t">The Great Forge</div>${held?`<div class="s">Keeping for you: ${held} · E take</div>`:''}<div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes a little oxygen into the hall, and its flue draws CO₂ from around its base: the air beside it stays clean.':'Awake.'}</div>`;break;}
       case 'motecoil': h=`<div class="t">Mote coil</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div>`;break;
       case 'charge': h=`<div class="t">Blasting charge</div><div class="s">${e.st||''}</div><div class="m">Destroys every block within about 2 tiles and leaves nothing to salvage. Mine it now to defuse it.</div>`;break;
       case 'candle': h=`<div class="t">Air candle</div><div class="s">${e.st||''}</div><div class="m">Chlorate in the brightsalt breaks down as it burns, releasing 0.3 kg/s of oxygen</div>`;break;
@@ -2345,6 +2351,10 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.4.1',date:'2026-12-23',notes:[
+    'Fixed a belt jam: when the Great Forge has all it needs of something, it now keeps the surplus inside instead of refusing it, so plates no longer pile up and block the belt.',
+    'Press E on the Forge to take the surplus back. When a new stage starts, the Forge uses whatever it is keeping that the stage needs.',
+  ]},
   {v:'0.4.0',date:'2026-12-23',notes:[
     'Consistent digging: every solid block now takes the same 1.6 seconds to break by hand, the same as a Burner drill takes per ore. Torches, doors, catwalks, mushrooms and machines still come away quickly.',
     'Blasting charges: craft two from 2 brightsalt and 1 coal. Place one, stand back, and after a 3-second fuse it destroys every block within about 2 tiles. Far faster than digging, but nothing is salvaged, ore included.',
@@ -2485,7 +2495,7 @@ function unpackT(s,tiles){const f=rockField();if(!s)return f;const b=unb64(s);le
 function serialize(){
   return {v:2,seed:S.seed,tiles:b64(S.tiles),ore:b64(S.ore),seen:b64(S.seen),go:packF(S.go,40,S.tiles),gc:packF(S.gc,40,S.tiles),gm:packF(S.gm,40,S.tiles),gh:packF(S.gh,40,S.tiles),gn:packF(S.gn,40,S.tiles),gs:packF(S.gs,40,S.tiles),wa:packF(S.wa,250,S.tiles),ic:packI(S.ic,S.tiles),tk:packT(S.tk,S.tiles),
     vents:S.vents,core:S.core,ents:[...S.ents.values()],
-    player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,
+    player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,store:S.store,storeTold:!!S.storeTold,
     unlocked:[...S.unlocked],won:S.won,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
 }
 // ---------- loading saves safely ----------
@@ -2536,7 +2546,7 @@ function deserialize(d){
   return {v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
     vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
     ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
-    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won,time:num(d.time),
+    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won,time:num(d.time),
     research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(serialize()));}catch(err){}}
@@ -2652,6 +2662,11 @@ function onKey(e,down){
     if(!ent){toast('Point at a machine first');return;}
     if(!inReach(tx,ty)){toast('Too far away');return;}
     if(!clearLine(tx,ty)){toast('Something is in the way. You need a clear line from the dwarf to that spot.');return;}
+    if(e.code==='KeyE'&&ent.type==='core'){
+      const got=Object.entries(S.store).filter(([,v])=>v>0);
+      if(!got.length) toast('The Great Forge is holding nothing for you');
+      else{for(const [k,v] of got)addInv(k,v);S.store={};hudDirty=true;toast('Took '+got.map(([k,v])=>v+' '+IT[k].n.toLowerCase()).join(', ')+' from the Forge');}
+    }
     if(e.code==='KeyE'&&ent.type!=='core') collect(ent);
     if(e.code==='KeyF') insert(ent);
     if(e.code==='KeyQ'){

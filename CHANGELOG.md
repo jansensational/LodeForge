@@ -4,6 +4,11 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.4.1 · 23 Dec 2026
+
+- **Fixed a belt jam:** when the Great Forge has all it needs of something, it now keeps the surplus inside instead of refusing it, so plates no longer pile up and block the belt.
+- **Surplus:** press E on the Forge to take it back. When a new stage starts, the Forge uses whatever it is keeping that the stage needs.
+
 ## v0.4.0 · 23 Dec 2026
 
 - **Consistent digging:** every solid block now takes the same 1.6 seconds to break by hand, the same as a Burner drill takes per ore. Torches, doors, catwalks, mushrooms and machines still come away quickly.

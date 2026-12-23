@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.4.6 · 23 Dec 2026
+
+- **Shift+F:** now always loads coal, whatever is selected on the hotbar. Before, it loaded the selected item, so a Smelter could swallow your stone and stay unfuelled.
+- **Drops are marked:** any gap in the floor near the dwarf that is too deep to jump back out of (3 blocks or more) shows an amber dashed edge and a down arrow, even in the dark.
+- **Spent veins:** a drill with no ore under it blinks a struck-through ore sign, a message appears when a vein runs out, the hint tells you to move the drill, and the drill refuses coal so none is wasted.
+- **Fixed:** changing a Clockwork bench recipe said "Assembler now makes…". It now says Clockwork bench.
+
 ## v0.4.5 · 23 Dec 2026
 
 - **Fixed:** a dwarf in a pool could be trapped for good. Hold jump and swim toward the bank: the dwarf now hauls itself out over an edge up to one block above the water.

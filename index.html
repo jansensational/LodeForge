@@ -1019,6 +1019,8 @@ function makeEnt(type,x,y,dir){
 // so a full load lasts a drill about 2 minutes 40 seconds. A belt that runs into a drill or Smelter feeds it coal.
 const DRILL_PER=5, DRILL_TANK=100, SMELT_TANK=80, SCOOP=5;
 // a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
+// a drill with no ore under it: its vein ran out, or it was never on ore
+const noOre=e=>(e.type==='drill'||e.type==='edrill')&&!TP[tileAt(e.x,e.y+1)].ore;
 const outOfCoal=e=>(e.type==='drill'&&e.fuel<=0&&TP[tileAt(e.x,e.y+1)].ore&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 function accept(e,item){
   switch(e.type){
@@ -1118,7 +1120,7 @@ function tickEnt(e,dt){
       const el=e.type==='edrill';
       const bi=(e.y+1)*WW+e.x, bt=tileAt(e.x,e.y+1);
       e.on=false; e.np=false;
-      if(!TP[bt].ore){e.st='Place directly on top of ore';break;}
+      if(!TP[bt].ore){e.st='No ore under it: pick it up (left mouse) and place it directly on top of ore';break;}
       if(e.outN>=4){e.st='Output blocked: nothing takes it';break;}
       const free=bt===COAL;
       let rate=1;
@@ -1133,7 +1135,7 @@ function tickEnt(e,dt){
       if(e.t>=DRILL_T*(el?.5:1)*(has('mining')?.7:1)){
         e.t=0; if(!el&&!free)e.fuel--;
         e.out=TP[bt].drop; e.outN++;
-        if(bt!==AQUIFER&&--S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;}
+        if(bt!==AQUIFER&&--S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;toast('A drill has used up its vein. Pick it up with the left mouse button and place it on fresh ore.',true);}
       }
       break;
     }
@@ -1446,7 +1448,13 @@ function insert(e,fill){
   // coal goes in a scoop at a time so one press cannot empty your pack into one machine; Shift+F fills the tank
   const tryId=id=>{const lim=id==='coal'&&!fill?SCOOP:50;let n=0;while(have(id)&&n<lim&&accept(e,id)){takeInv(id,1);n++;}return n;};
   const sel=S.hotbar[S.sel];
-  let n=sel?tryId(sel):0, used=sel;
+  if(e.type==='drill'&&noOre(e)){toast('This drill has no ore under it, so coal would be wasted. Pick it up (left mouse) and place it on ore.');return;}
+  let n=0, used=sel;
+  // Shift+F always means coal, whatever is selected on the hotbar
+  if(fill&&(e.type==='drill'||e.type==='furnace'||e.type==='generator')){
+    n=tryId('coal'); used='coal';
+    if(!n){toast(have('coal')?'Its coal tank is already full':'You carry no coal');return;}
+  } else n=sel?tryId(sel):0;
   if(!n){
     const cands=e.type==='furnace'?['coal','iron_ore','copper_ore','stone']:e.type==='drill'?['coal']:e.type==='generator'?['coal','water']:e.type==='assembler'?Object.keys(ASM[e.r].in):e.type==='lab'?['survey','schematic']
       :e.type==='gasgen'?['can_gas','can_h2']:(e.type==='still'||e.type==='planter')?['water']:e.type==='airvent'?['can_o2','can_n2','water','can_co2','can_gas','can_h2']:[];
@@ -1460,7 +1468,7 @@ function cycleRecipe(e){
   e.buf={};e.outN=0;e.t=0;
   let r=e.r;
   for(let k=0;k<ASM.length;k++){r=(r+1)%ASM.length;if(!ASM[r].lock||S.unlocked.has(ASM[r].lock))break;}
-  e.r=r; toast('Assembler now makes '+IT[ASM[r].out].n.toLowerCase());
+  e.r=r; toast('Clockwork bench now makes '+IT[ASM[r].out].n.toLowerCase());
 }
 function craft(r,times){
   let made=0;
@@ -2060,11 +2068,30 @@ function render(){
   g.imageSmoothingEnabled=false;
   // "no coal" signs, drawn over the lighting so they show in a dark hall: an amber plate with a struck-through coal lump
   if(((t*2.5)|0)%2===0) for(const e of S.ents.values()){
-    if(e.x<x0-1||e.x>x1+1||e.y<y0-1||e.y>y1+2||!SEEN[e.y*WW+e.x]||!outOfCoal(e)) continue;
+    if(e.x<x0-1||e.x>x1+1||e.y<y0-1||e.y>y1+2||!SEEN[e.y*WW+e.x]) continue;
+    const bare=noOre(e); if(!bare&&!outOfCoal(e)) continue;
     const bs=Math.round(T*.75), bx=Math.round(e.x*T-camX+(T-bs)/2), by=Math.round(e.y*T-camY-bs-3);
     g.fillStyle='#1b1206';g.fillRect(bx-1,by-1,bs+2,bs+2);g.fillStyle='#f2a03d';g.fillRect(bx,by,bs,bs);
-    g.fillStyle='#1b1206';g.fillRect(bx+bs*.22,by+bs*.3,bs*.56,bs*.44);g.fillStyle='#4a4a55';g.fillRect(bx+bs*.3,by+bs*.37,bs*.2,bs*.13);
+    if(bare){g.fillStyle='#8a8478';g.fillRect(bx+bs*.22,by+bs*.3,bs*.56,bs*.44);g.fillStyle='#e9dcc0';g.fillRect(bx+bs*.3,by+bs*.37,bs*.16,bs*.13);g.fillRect(bx+bs*.55,by+bs*.52,bs*.14,bs*.13);}
+    else{g.fillStyle='#1b1206';g.fillRect(bx+bs*.22,by+bs*.3,bs*.56,bs*.44);g.fillStyle='#4a4a55';g.fillRect(bx+bs*.3,by+bs*.37,bs*.2,bs*.13);}
     g.strokeStyle='#c8281c';g.lineWidth=3;g.beginPath();g.moveTo(bx+bs*.12,by+bs*.88);g.lineTo(bx+bs*.88,by+bs*.12);g.stroke();
+  }
+  // drop markers: within 9 blocks of the dwarf, any gap in the floor deeper than it can jump back out of (3 blocks or
+  // more) gets an amber dashed edge and a down arrow, drawn over the lighting so an unlit pit cannot hide.
+  {
+    const p=S.player, pcx=Math.floor(p.x+p.w/2), pfy=Math.floor(p.y+p.h-.01);
+    const open=(x,y)=>!solidAt(x,y)&&tileAt(x,y)!==CATWALK;
+    const al=.75+.25*Math.sin(t*4);
+    for(let x=Math.max(2,pcx-9);x<=Math.min(WW-3,pcx+9);x++)for(let y=Math.max(2,pfy-3);y<=Math.min(WH-6,pfy+3);y++){
+      if(!SEEN[y*WW+x]||!open(x,y)||!open(x,y-1)||!open(x,y+1)||!open(x,y+2)||!open(x,y+3)) continue;
+      if(WA[(y+1)*WW+x]>.45||WA[(y+2)*WW+x]>.45||WA[(y+3)*WW+x]>.45||entAt(x,y)) continue;   // water you can swim in is not a drop
+      const stand=s=>open(x+s,y)&&(!open(x+s,y+1)||entAt(x+s,y+1));
+      if(!stand(-1)&&!stand(1)) continue;
+      const px=x*T-camX, py=(y+1)*T-camY;
+      g.fillStyle=`rgba(242,160,61,${al})`;
+      for(let k=0;k<3;k++) g.fillRect(px+1+k*8,py-2,6,4);
+      g.beginPath();g.moveTo(px+T/2-7,py+6);g.lineTo(px+T/2+7,py+6);g.lineTo(px+T/2,py+16);g.closePath();g.fill();
+    }
   }
   // spark motes glow through the dark
   for(const q of puffs) if(q.mote){const a=clamp(q.life/q.max,0,1);g.fillStyle=`rgba(200,240,255,${.8*a})`;g.fillRect(q.x*T-camX-1.5,q.y*T-camY-1.5,3,3);}
@@ -2193,6 +2220,8 @@ function nextHint(){
   const dry=[...S.ents.values()].filter(outOfCoal);
   if(dry.length&&S.goal<GOALS.length){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (20 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
+  const bare=[...S.ents.values()].filter(noOre).length;
+  if(bare&&types.has('furnace')&&S.goal<GOALS.length) return '<b>Vein used up:</b> '+bare+' drill'+(bare>1?'s have':' has')+' no ore underneath and '+(bare>1?'blink':'blinks')+' a struck-through ore sign. Pick the drill up with the <b>left mouse button</b> and place it on fresh ore. The tooltip of an ore block and of a working drill shows how much is left.';
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
   if(!types.has('planter')) return have('planter')
     ?'<b>Clean the air:</b> you carry a <b>Glowmoss planter</b>. It turns CO₂ back into oxygen, and needs light and water. An easy spot: on the floor at the <b>west edge of the pool</b>, east of the copper, under the wall torch. It drinks from the pool by itself.'
@@ -2395,6 +2424,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.4.6',date:'2026-12-23',notes:[
+    'Shift+F now always loads coal, whatever is selected on the hotbar. Before, it loaded the selected item, so a Smelter could swallow your stone and stay unfuelled.',
+    'Drops are marked: any gap in the floor near the dwarf that is too deep to jump back out of (3 blocks or more) shows an amber dashed edge and a down arrow, even in the dark.',
+    'Spent veins: a drill with no ore under it blinks a struck-through ore sign, a message appears when a vein runs out, the hint tells you to move the drill, and the drill refuses coal so none is wasted.',
+    'Fixed: changing a Clockwork bench recipe said "Assembler now makes…". It now says Clockwork bench.',
+  ]},
   {v:'0.4.5',date:'2026-12-23',notes:[
     'Fixed: a dwarf in a pool could be trapped for good. Hold jump and swim toward the bank: the dwarf now hauls itself out over an edge up to one block above the water.',
     'Standing in shallow water with your head out, you can jump again.',

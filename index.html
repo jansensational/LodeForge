@@ -1064,6 +1064,14 @@ function accept(e,item){
   }
   return false;
 }
+// A belt ending at a Clockwork bench: anything the bench's recipe does not use is handed straight on to whatever
+// stands at the bench's output side (the Forge, a chest, another belt), so one stray plate cannot jam the line.
+// Parts the recipe does use still wait their turn. One hop only, and never into a second bench.
+function passBench(b,item){
+  if(b.type!=='assembler'||ASM[b.r].in[item]) return false;
+  const n=entAt(b.x+b.dir,b.y);
+  return !!(n&&n!==b&&n.type!=='assembler'&&accept(n,item));
+}
 function pushOut(e){
   if(e.outN>0){const t=entAt(e.x+e.dir,e.y);if(t&&accept(t,e.out)){e.outN--;if(!e.outN&&e.type!=='furnace')e.out=e.out;}}
 }
@@ -1101,7 +1109,7 @@ function tickEnt(e,dt){
       }
       if(its.length&&its[0].p>=1){
         const t=e.type==='belt'?entAt(e.x+e.dir,e.y):entAt(e.x,e.y+e.dir);
-        if(t&&accept(t,its[0].item)) its.shift();
+        if(t&&(accept(t,its[0].item)||passBench(t,its[0].item))) its.shift();
       }
       break;
     }
@@ -1476,16 +1484,27 @@ function updatePlayer(dt){
   const p=S.player;
   const L=keys.has('KeyA')||keys.has('ArrowLeft'), R=keys.has('KeyD')||keys.has('ArrowRight');
   const wi=Math.floor(p.y+p.h*.6)*WW+Math.floor(p.x+p.w/2), swim=S.wa[wi]>.45;
-  p.swim=swim;
+  const wasSwim=p.swim; p.swim=swim;
   const target=((R?1:0)-(L?1:0))*MOVE*(swim?.55:1), acc=p.ground?55:30;
   p.vx+=clamp(target-p.vx,-acc*dt,acc*dt);
   if(L!==R) p.face=R?1:-1;
   const up=keys.has('Space')||keys.has('KeyW')||keys.has('ArrowUp');
   if(swim){
-    if(up) p.vy=Math.max(p.vy-30*dt,-5.5);
+    // standing on the bottom in shallow water the dwarf can still push off, so a ledge under water works as a step
+    // (only with the head above water: in deep water the dwarf swims up instead)
+    if(up&&p.ground&&!(S.wa[Math.floor(p.y+.1)*WW+Math.floor(p.x+p.w/2)]>.45)){p.vy=-JUMP;p.ground=false;}
+    else if(up&&p.vy>-5.5) p.vy=Math.max(p.vy-30*dt,-5.5);
     p.vy=Math.min(p.vy+GRAV*.25*dt,3.5);
   } else {
     if(up&&p.ground){p.vy=-JUMP;p.ground=false;}
+    // hauling out: surfacing against a bank while holding up and toward it, the dwarf pulls itself over an edge
+    // up to a block above the water. Without this a pool whose level has dropped can never be left.
+    else if(up&&wasSwim&&p.vy<0&&L!==R){
+      const bx=Math.floor(p.x+p.w/2)+(R?1:-1), by=Math.floor(p.y+p.h-.05);
+      let top=by+1; while(top>by-2&&solidAt(bx,top-1)) top--;   // top edge of the bank beside the dwarf
+      const need=p.y+p.h-top+.3;                                // how far the feet must rise to clear it
+      if(top<=by&&!solidAt(bx,top-1)&&need>0&&need<=2.2) p.vy=Math.min(p.vy,-Math.sqrt(2*GRAV*need));
+    }
     p.vy=Math.min(p.vy+GRAV*dt,24);
   }
   p.x+=p.vx*dt;
@@ -2376,6 +2395,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.4.5',date:'2026-12-23',notes:[
+    'Fixed: a dwarf in a pool could be trapped for good. Hold jump and swim toward the bank: the dwarf now hauls itself out over an edge up to one block above the water.',
+    'Standing in shallow water with your head out, you can jump again.',
+    'Fixed: a belt ending at a Clockwork bench jammed on anything the bench\'s recipe does not use. The bench now hands those items on to whatever is at its output side, such as the Great Forge or a chest.',
+  ]},
   {v:'0.4.4',date:'2026-12-23',notes:[
     'Fixed: the Great Forge kept breathing out oxygen even when nothing was using it, so an idle hall slowly rose in pressure and oxygen. It now tops the air up to normal (0.22 bar of oxygen) and stops.',
     'Because of that, Smelters near the Forge no longer start out "burning hot" in oxygen-rich air.',

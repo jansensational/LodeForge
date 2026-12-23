@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.4.5 · 23 Dec 2026
+
+- **Fixed:** a dwarf in a pool could be trapped for good. Hold jump and swim toward the bank: the dwarf now hauls itself out over an edge up to one block above the water.
+- **Shallow water:** standing in shallow water with your head out, you can jump again.
+- **Fixed:** a belt ending at a Clockwork bench jammed on anything the bench's recipe does not use. The bench now hands those items on to whatever is at its output side, such as the Great Forge or a chest.
+
 ## v0.4.4 · 23 Dec 2026
 
 - **Fixed:** the Great Forge kept breathing out oxygen even when nothing was using it, so an idle hall slowly rose in pressure and oxygen. It now tops the air up to normal (0.22 bar of oxygen) and stops.

@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.4.3 · 23 Dec 2026
+
+- **Less refuelling:** Burner drills and Smelters now hold 20 coal, up from 6 and 10. A full drill mines 100 ore, about 2 minutes 40 seconds, before it stops.
+- **Loading coal:** F loads 5 coal at a time, so one press no longer empties your pack into a machine. Shift+F fills the tank.
+- **Out-of-coal sign:** a machine that has stopped for lack of coal blinks a struck-through coal sign above it.
+- **Belt-fed coal:** belts that run into a drill or Smelter feed it coal. This already worked; the hint and tooltips now say so.
+
 ## v0.4.2 · 23 Dec 2026
 
 - **Hints follow what you are doing:** the next step for the current stage comes first (power, then the Clockwork bench, then where to put it, then Rune cores), ahead of optional things.

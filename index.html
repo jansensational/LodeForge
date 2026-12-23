@@ -191,6 +191,7 @@ button.ver:hover{color:var(--text)}
     <div class="row"><span>Rotate output</span><kbd>R</kbd></div>
     <div class="row"><span>Take output</span><kbd>E</kbd></div>
     <div class="row"><span>Insert · deliver</span><kbd>F</kbd></div>
+    <div class="row"><span>Fill a machine’s coal</span><kbd>Shift+F</kbd></div>
     <div class="row"><span>Recipe · pump gas</span><kbd>Q</kbd></div>
     <div class="row"><span>Pack &amp; crafting</span><kbd>Tab / C</kbd></div>
     <div class="row"><span>Research</span><kbd>T</kbd></div>
@@ -337,7 +338,7 @@ const IT = {
 const DESC = {
   dirt:'Building block. Also an ingredient for Glowmoss planters.',
   stone:'Building block. A Smelter turns it into brick.',
-  coal:'Fuel for Burner drills, Smelters and Steam engines. Press F on the machine to load it.',
+  coal:'Fuel for Burner drills, Smelters and Steam engines. F on the machine loads 5; Shift+F fills its tank. A belt can carry it in too.',
   copper_ore:'A Smelter turns it into copper plate.', iron_ore:'A Smelter turns it into iron plate.',
   wood:'Stalkwood from cave mushrooms. Places as planks, and is used in crafting.',
   brick:'Building block and crafting material.',
@@ -1012,6 +1013,11 @@ function makeEnt(type,x,y,dir){
 }
 
 // ---------- logistics ----------
+// Burner fuel. One coal mines DRILL_PER ore or smelts 4 plates (6 with Bellows smelters). The tanks hold 20 coal,
+// so a full load lasts a drill about 2 minutes 40 seconds. A belt that runs into a drill or Smelter feeds it coal.
+const DRILL_PER=5, DRILL_TANK=100, SMELT_TANK=80, SCOOP=5;
+// a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
+const outOfCoal=e=>(e.type==='drill'&&e.fuel<=0&&TP[tileAt(e.x,e.y+1)].ore&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 function accept(e,item){
   switch(e.type){
     case 'belt': case 'lift': {
@@ -1019,7 +1025,7 @@ function accept(e,item){
       if(its.length>=4||(its.length&&its[its.length-1].p<GAP)) return false;
       its.push({item,p:0}); return true;
     }
-    case 'drill': if(item==='coal'&&e.fuel<30){e.fuel+=5;return true;} return false;
+    case 'drill': if(item==='coal'&&e.fuel+DRILL_PER<=DRILL_TANK){e.fuel+=DRILL_PER;return true;} return false;
     case 'generator':
       if(item==='coal'&&e.fuel<80){e.fuel+=10;return true;}
       if(item==='water'&&(e.water||0)<STEAM_TANK){e.water=(e.water||0)+1;return true;} return false;
@@ -1032,7 +1038,7 @@ function accept(e,item){
       if((item==='survey'||item==='schematic')&&(e.packs[item]||0)<10){e.packs[item]=(e.packs[item]||0)+1;return true;}
       return false;
     case 'furnace':
-      if(item==='coal'&&e.fuel<40){e.fuel+=has('smelting')?6:4;return true;}
+      if(item==='coal'&&e.fuel+(has('smelting')?6:4)<=SMELT_TANK){e.fuel+=has('smelting')?6:4;return true;}
       if(SMELT[item]&&(e.inN===0||e.in===item)&&e.inN<20){e.in=item;e.inN++;return true;}
       return false;
     case 'assembler': {
@@ -1415,7 +1421,7 @@ function collect(e){
   const s=Object.entries(got).map(([k,n])=>'+'+n+' '+IT[k].n.toLowerCase()).join(', ');
   toast(s||'Nothing to take');
 }
-function insert(e){
+function insert(e,fill){
   if(e.type==='core'){
     const g=GOALS[S.goal]; if(!g){toast('The Core is complete.');return;}
     let total=0;
@@ -1427,7 +1433,8 @@ function insert(e){
     else toast('You carry nothing the Core needs right now');
     return;
   }
-  const tryId=id=>{let n=0;while(have(id)&&n<50&&accept(e,id)){takeInv(id,1);n++;}return n;};
+  // coal goes in a scoop at a time so one press cannot empty your pack into one machine; Shift+F fills the tank
+  const tryId=id=>{const lim=id==='coal'&&!fill?SCOOP:50;let n=0;while(have(id)&&n<lim&&accept(e,id)){takeInv(id,1);n++;}return n;};
   const sel=S.hotbar[S.sel];
   let n=sel?tryId(sel):0, used=sel;
   if(!n){
@@ -1435,7 +1442,7 @@ function insert(e){
       :e.type==='gasgen'?['can_gas','can_h2']:(e.type==='still'||e.type==='planter')?['water']:e.type==='airvent'?['can_o2','can_n2','water','can_co2','can_gas','can_h2']:[];
     for(const c of cands){const k=tryId(c);if(k){n=k;used=c;break;}}
   }
-  toast(n?'Inserted '+n+' '+IT[used].n.toLowerCase():'It will not take that');
+  toast(n?'Inserted '+n+' '+IT[used].n.toLowerCase()+(used==='coal'&&!fill&&n===SCOOP?' · Shift+F fills the tank':''):'It will not take that, or it is full');
 }
 function cycleRecipe(e){
   const c=entContents({type:'assembler',buf:e.buf,out:e.out,outN:e.outN});
@@ -2030,6 +2037,14 @@ function render(){
   g.imageSmoothingEnabled=true;
   g.drawImage(lightC,0,0,LW,LH,lx0*T-camX+T/2-T/2,ly0*T-camY,LW*T,LH*T);
   g.imageSmoothingEnabled=false;
+  // "no coal" signs, drawn over the lighting so they show in a dark hall: an amber plate with a struck-through coal lump
+  if(((t*2.5)|0)%2===0) for(const e of S.ents.values()){
+    if(e.x<x0-1||e.x>x1+1||e.y<y0-1||e.y>y1+2||!SEEN[e.y*WW+e.x]||!outOfCoal(e)) continue;
+    const bs=Math.round(T*.75), bx=Math.round(e.x*T-camX+(T-bs)/2), by=Math.round(e.y*T-camY-bs-3);
+    g.fillStyle='#1b1206';g.fillRect(bx-1,by-1,bs+2,bs+2);g.fillStyle='#f2a03d';g.fillRect(bx,by,bs,bs);
+    g.fillStyle='#1b1206';g.fillRect(bx+bs*.22,by+bs*.3,bs*.56,bs*.44);g.fillStyle='#4a4a55';g.fillRect(bx+bs*.3,by+bs*.37,bs*.2,bs*.13);
+    g.strokeStyle='#c8281c';g.lineWidth=3;g.beginPath();g.moveTo(bx+bs*.12,by+bs*.88);g.lineTo(bx+bs*.88,by+bs*.12);g.stroke();
+  }
   // spark motes glow through the dark
   for(const q of puffs) if(q.mote){const a=clamp(q.life/q.max,0,1);g.fillStyle=`rgba(200,240,255,${.8*a})`;g.fillRect(q.x*T-camX-1.5,q.y*T-camY-1.5,3,3);}
   if(gasView){
@@ -2154,9 +2169,9 @@ function nextHint(){
   if(S.goal===0&&!types.has('furnace')) return '<b>Next:</b> place the Smelter on the side the drill\'s orange arrow points to. Ore flows straight in. Fuel it with <b>F</b>.';
   if(S.goal===0&&!types.has('belt')) return '<b>Next:</b> lay Belts from the smelter\'s output arrow toward the Great Forge. Belts push into whatever they run into.';
   // --- machines that have stopped for want of coal: easy to miss from across the hall ---
-  const dry=[...S.ents.values()].filter(e=>(e.type==='drill'&&e.fuel<=0&&TP[tileAt(e.x,e.y+1)].ore&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0));
+  const dry=[...S.ents.values()].filter(outOfCoal);
   if(dry.length&&S.goal<GOALS.length){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
-    return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. Press <b>F</b> on '+(dry.length>1?'them':'it')+' to load coal. A drill on the <b>coal seam</b> west of the Forge fuels itself; put a Chest on its output side to collect coal.';}
+    return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (20 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
   if(!types.has('planter')) return have('planter')
     ?'<b>Clean the air:</b> you carry a <b>Glowmoss planter</b>. It turns CO₂ back into oxygen, and needs light and water. An easy spot: on the floor at the <b>west edge of the pool</b>, east of the copper, under the wall torch. It drinks from the pool by itself.'
@@ -2296,8 +2311,8 @@ function updateTip(){
       case 'lab':{const pk=Object.entries(e.packs).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');
         h=`<div class="t">Scriptorium</div><div class="s">${e.st||''}</div><div class="m">${pk||'No packs'} · ${netLine(e)}</div><div class="m">T research · F insert packs</div>`;break;}
       case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
-      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Fuel ${e.fuel} cycles · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
-      case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''} · fuel ${e.fuel} · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F insert</div>`;break;
+      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
+      case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load 5 coal or ore · Shift+F fill</div>`;break;
       case 'assembler':{const r=ASM[e.r];h=`<div class="t">Clockwork bench · ${IT[r.out].n}</div><div class="s">${e.st||''}</div><div class="m">${Object.entries(r.in).map(([k,n])=>`${IT[k].n.toLowerCase()} ${e.buf[k]||0}/${n}`).join(' · ')} · out ${e.outN}</div><div class="m">${netLine(e)}</div><div class="m">Q recipe · E take · F insert</div>`;break;}
       case 'chest':{const c=Object.entries(e.inv).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');h=`<div class="t">Chest</div><div class="m">${c||'Empty'} · E take all</div>`;break;}
     }
@@ -2359,6 +2374,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.4.3',date:'2026-12-23',notes:[
+    'Less refuelling: Burner drills and Smelters now hold 20 coal, up from 6 and 10. A full drill mines 100 ore, about 2 minutes 40 seconds, before it stops.',
+    'F loads 5 coal at a time, so one press no longer empties your pack into a machine. Shift+F fills the tank.',
+    'A machine that has stopped for lack of coal blinks a struck-through coal sign above it.',
+    'Belts that run into a drill or Smelter feed it coal. This already worked; the hint and tooltips now say so.',
+  ]},
   {v:'0.4.2',date:'2026-12-23',notes:[
     'Hints now follow what you are doing: the next step for the current stage comes first (power, then the Clockwork bench, then where to put it, then Rune cores), ahead of optional things.',
     'The catwalk hint only appears once your air has actually turned stuffy.',
@@ -2681,7 +2702,7 @@ function onKey(e,down){
       else{for(const [k,v] of got)addInv(k,v);S.store={};hudDirty=true;toast('Took '+got.map(([k,v])=>v+' '+IT[k].n.toLowerCase()).join(', ')+' from the Forge');}
     }
     if(e.code==='KeyE'&&ent.type!=='core') collect(ent);
-    if(e.code==='KeyF') insert(ent);
+    if(e.code==='KeyF') insert(ent,e.shiftKey);
     if(e.code==='KeyQ'){
       if(ent.type==='assembler')cycleRecipe(ent);
       else if(ent.type==='pump'){const c=entContents({type:'pump',out:ent.out,outN:ent.outN});for(const k in c)addInv(k,c[k]);ent.outN=0;ent.acc=0;ent.f=PUMP_F[(PUMP_F.indexOf(ent.f)+1)%PUMP_F.length];toast('Pump now takes '+GAS_N[ent.f].toLowerCase());}

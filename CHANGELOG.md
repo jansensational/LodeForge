@@ -4,6 +4,10 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.3.7 · 23 Dec 2026
+
+- **Hand mining:** mining ore by hand now takes as long as a Burner drill takes per ore: 1.6 seconds for coal, copper, iron and brightsalt. Rock, dirt and machines are unchanged.
+
 ## v0.3.6 · 22 Dec 2026
 
 - **Feedback:** a Feedback button in the Controls card and the pack opens a window with a link to the #lodeforge channel on the GameTest Discord, plus a line of details you can copy into your message.

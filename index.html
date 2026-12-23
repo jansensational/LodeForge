@@ -1477,7 +1477,9 @@ function handleMining(dt){
   const i=ty*WW+tx, e=S.ents.get(i);
   let hard;
   if(e){if(e.type==='core'){mine=null;return;}hard=.35;}
-  else{const t=tileAt(tx,ty);if(t===AIR||!isFinite(TP[t].hard)){mine=null;return;}hard=TP[t].hard;}
+  else{const t=tileAt(tx,ty);if(t===AIR||!isFinite(TP[t].hard)){mine=null;return;}hard=TP[t].hard;
+    // ore by hand takes as long as one Burner drill cycle (Deep bits speeds both), so a drill is never the slower way
+    if(TP[t].ore) hard=DRILL_T*(has('mining')?.7:1);}
   if(!clearLine(tx,ty)){
     mine=null;
     if(S.time-blockedT>4){blockedT=S.time;toast('Something is in the way. Mining needs a clear line from the dwarf to the block: dig the nearer rock first.');}
@@ -2299,6 +2301,9 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.3.7',date:'2026-12-23',notes:[
+    'Mining ore by hand now takes as long as a Burner drill takes per ore: 1.6 seconds for coal, copper, iron and brightsalt. Rock, dirt and machines are unchanged.',
+  ]},
   {v:'0.3.6',date:'2026-12-22',notes:[
     'Feedback: a Feedback button in the Controls card and the pack opens a window with a link to the #lodeforge channel on the GameTest Discord, plus a line of details you can copy into your message.',
   ]},

@@ -1,1 +1,1 @@
-{"version": "0.3.6", "date": "2026-12-22", "notes": ["Feedback: a Feedback button in the Controls card and the pack opens a window with a link to the #lodeforge channel on the GameTest Discord, plus a line of details you can copy into your message."]}
+{"version": "0.3.7", "date": "2026-12-23", "notes": ["Mining ore by hand now takes as long as a Burner drill takes per ore: 1.6 seconds for coal, copper, iron and brightsalt. Rock, dirt and machines are unchanged."]}

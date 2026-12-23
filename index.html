@@ -2150,25 +2150,33 @@ function nextHint(){
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
   if(S.won) return 'Keep delving. Cap the far vents, split water for air, and build a rune core works that runs itself.';
-  if(!types.has('drill')) return '<b>Start:</b> walk east to the pale <b>iron outcrop</b>. Select the Burner drill (1) and right-click to place it on top of the ore. Press <b>F</b> on it to load coal.';
-  if(!types.has('furnace')) return '<b>Next:</b> place the Smelter on the side the drill\'s orange arrow points to. Ore flows straight in. Fuel it with <b>F</b>.';
-  if(!types.has('belt')) return '<b>Next:</b> lay Belts from the smelter\'s output arrow toward the Great Forge. Belts push into whatever they run into.';
+  if(S.goal===0&&!types.has('drill')) return '<b>Start:</b> walk east to the pale <b>iron outcrop</b>. Select the Burner drill (1) and right-click to place it on top of the ore. Press <b>F</b> on it to load coal.';
+  if(S.goal===0&&!types.has('furnace')) return '<b>Next:</b> place the Smelter on the side the drill\'s orange arrow points to. Ore flows straight in. Fuel it with <b>F</b>.';
+  if(S.goal===0&&!types.has('belt')) return '<b>Next:</b> lay Belts from the smelter\'s output arrow toward the Great Forge. Belts push into whatever they run into.';
+  // --- machines that have stopped for want of coal: easy to miss from across the hall ---
+  const dry=[...S.ents.values()].filter(e=>(e.type==='drill'&&e.fuel<=0&&TP[tileAt(e.x,e.y+1)].ore&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0));
+  if(dry.length&&S.goal<GOALS.length){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
+    return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. Press <b>F</b> on '+(dry.length>1?'them':'it')+' to load coal. A drill on the <b>coal seam</b> west of the Forge fuels itself; put a Chest on its output side to collect coal.';}
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
   if(!types.has('planter')) return have('planter')
     ?'<b>Clean the air:</b> you carry a <b>Glowmoss planter</b>. It turns CO₂ back into oxygen, and needs light and water. An easy spot: on the floor at the <b>west edge of the pool</b>, east of the copper, under the wall torch. It drinks from the pool by itself.'
     :'<b>Clean the air:</b> craft a <b>Glowmoss planter</b> (Tab) from brick, dirt and stalkwood. Place it low, where CO₂ pools, within 3 tiles of a torch and beside the pool or with a water cask (F).';
   if(S.goal===0) return 'Plates on a belt that ends at the Great Forge are delivered automatically. You can also stand close and press <b>F</b> on it.';
+  // --- what moves the current stage forward comes before the optional systems ---
   if(!types.has('motecoil')) return '<b>Spark motes</b> swarm the blue <b>stormcrystal</b> west of the Forge. Place a Mote coil (6) on top of it and a Spark pylon (7) beside it to catch their power.';
-  if(S.goal>=1&&!S.madeCatwalk) return '<b>CO₂ pools on the floor.</b> Build <b>Catwalks</b> (Tab) to walk above it: gas flows through the grating. Jump up through them; hold <b>S</b> to drop down. <b>Stone doors</b> seal rooms and open as you pass.';
+  if(S.goal===1&&!types.has('assembler')) return '<b>Next:</b> craft a <b>Clockwork bench</b> (Tab). Gears take 2 iron plates and rune circuits take 1 iron and 2 copper; you can craft both by hand, but a bench makes them for you. Put it inside a pylon\'s shaded area.';
+  if(S.goal===1&&!((S.delivered.gear||0)>=10)) return '<b>Automate it:</b> a Clockwork bench at the <b>end of a belt, right beside the Great Forge</b>, is fed plates by the belt and pushes what it makes straight into the Forge. <b>Q</b> on a bench picks what it makes; <b>F</b> loads it by hand.';
+  if(S.goal===2&&!((S.delivered.cell||0)>0)) return '<b>Rune cores</b> take 2 rune circuits, 2 gears and 2 brick, and only a Clockwork bench can make them: press <b>Q</b> on a bench until it shows Rune core. Brick comes from smelting <b>stone</b> in a Smelter.';
+  // --- optional systems, most useful first ---
+  if(S.goal>=1&&!S.madeCatwalk&&p.stuffyT!==undefined) return '<b>CO₂ pools on the floor.</b> Build <b>Catwalks</b> (Tab) to walk above it: gas flows through the grating. Jump up through them; hold <b>S</b> to drop down. <b>Stone doors</b> seal rooms and open as you pass.';
   if(S.madeDoor&&!types.has('airlock')&&S.goal>=1) return '<b>Doors leak</b> while you stand in them. Research <b>Rune airlocks</b> (T): powered doors you can walk through that never let gas through.';
   if(has('monitors')&&!types.has('monitor')) return '<b>Gas monitors:</b> place one in each room, inside a pylon\'s area. It reads the whole connected space every second; readouts appear under your breath bar and in gas view (<b>G</b>).';
-  if(S.goal===1&&!types.has('assembler')) return '<b>Next:</b> craft a Clockwork bench (Tab) and put it inside a pylon\'s shaded area. Feed it plates; <b>Q</b> picks what it makes.';
   if(!types.has('lab')) return '<b>Research:</b> build a Scriptorium inside a pylon\'s area and feed it Delver notes. Press <b>T</b> to pick a topic. <b>Water splitting</b> gives you oxygen.';
   if(!S.research.active&&TECHS.some(tc=>!has(tc.id)&&tc.req.every(has))) return '<b>Research:</b> your Scriptoriums are idle. Press <b>T</b> to pick a topic.';
   if(has('splitting')&&!types.has('still')) return '<b>Oxygen:</b> craft a Galvanic still and stand it in the pool east of the copper, inside a pylon\'s area. It splits water into oxygen (sinks) and hydrogen (rises).';
   if(!types.has('ventcap')) return '<b>Vents:</b> the Carbon vent at the west end of the hall erupts CO₂ now and then. Craft a Vent cap and place it on top to bottle it. The east tunnel hides a Methane vent; the western stairs lead to an Air spring.';
   if(!types.has('sensor')) return '<b>Echo sensors</b> reveal rock and caves around them. Place one to find ore beyond the walls.';
-  if(S.goal===1) return 'Chain Smelter → Clockwork bench → Belt → Forge. A Chest at the end of a line buffers overflow.';
+  if(S.goal===1) return 'Chain Smelter → Clockwork bench → Forge. A Chest at the end of a line buffers overflow, and the Forge keeps any surplus for you (<b>E</b> on it).';
   return 'Rune cores need brick: smelt stone in a Smelter. Benches set to Rune core take gears, rune circuits and brick.';
 }
 function updateGoalCard(){
@@ -2351,6 +2359,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.4.2',date:'2026-12-23',notes:[
+    'Hints now follow what you are doing: the next step for the current stage comes first (power, then the Clockwork bench, then where to put it, then Rune cores), ahead of optional things.',
+    'The catwalk hint only appears once your air has actually turned stuffy.',
+    'New hint when a Burner drill or Smelter has run out of coal, with how to refuel and where to get more.',
+  ]},
   {v:'0.4.1',date:'2026-12-23',notes:[
     'Fixed a belt jam: when the Great Forge has all it needs of something, it now keeps the surplus inside instead of refusing it, so plates no longer pile up and block the belt.',
     'Press E on the Forge to take the surplus back. When a new stage starts, the Forge uses whatever it is keeping that the stage needs.',

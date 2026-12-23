@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.4.2 · 23 Dec 2026
+
+- **Hints follow what you are doing:** the next step for the current stage comes first (power, then the Clockwork bench, then where to put it, then Rune cores), ahead of optional things.
+- **Catwalk hint:** it only appears once your air has actually turned stuffy.
+- **Out of coal:** a new hint when a Burner drill or Smelter has run out of coal, with how to refuel and where to get more.
+
 ## v0.4.1 · 23 Dec 2026
 
 - **Fixed a belt jam:** when the Great Forge has all it needs of something, it now keeps the surplus inside instead of refusing it, so plates no longer pile up and block the belt.

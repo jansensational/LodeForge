@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.4.4 · 23 Dec 2026
+
+- **Fixed:** the Great Forge kept breathing out oxygen even when nothing was using it, so an idle hall slowly rose in pressure and oxygen. It now tops the air up to normal (0.22 bar of oxygen) and stops.
+- **Smelters:** because of that, Smelters near the Forge no longer start out "burning hot" in oxygen-rich air.
+- **Fixed:** oxygen slowly sank out of the upper air, leaving a hall's ceiling short of it after a while. Oxygen and nitrogen now stay mixed from floor to ceiling, as real air does.
+
 ## v0.4.3 · 23 Dec 2026
 
 - **Less refuelling:** Burner drills and Smelters now hold 20 coal, up from 6 and 10. A full drill mines 100 ore, about 2 minutes 40 seconds, before it stops.

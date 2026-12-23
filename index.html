@@ -668,7 +668,7 @@ function occupied(i){
 }
 let gasFlip=0;
 function gasStep(){
-  const o=S.go,c=S.gc,m=S.gm,h=S.gh,n=S.gn,st=S.gs,wa=S.wa,ic=S.ic,tl=S.tiles,tk=S.tk,K=.18,KD=.04,KB=.1,KT=.015,KTW=.08,KC=.35,KR=.01,KS=.3,KA=.25;
+  const o=S.go,c=S.gc,m=S.gm,h=S.gh,n=S.gn,st=S.gs,wa=S.wa,ic=S.ic,tl=S.tiles,tk=S.tk,K=.18,KD=.04,KB=.1,KT=.015,KTW=.08,KC=.35,KR=.01,KS=.3,KA=.35,KAV=.1;
   gasFlip^=1;
   const cap=i=>o[i]+c[i]+m[i]+h[i]+n[i]+st[i]+CAPW+wa[i]*CW+ic[i]*CI;
   const mix=(a,b)=>{
@@ -742,7 +742,9 @@ function gasStep(){
           // only pairs whose gases are actually present (most tiles hold no steam, methane or hydrogen)
           const hs=st[a]+st[b]>1e-5, hm=m[a]+m[b]>1e-5, hh=h[a]+h[b]>1e-5;
           if(c[a]>1e-5){sw(c,o,a,b,.27);sw(c,n,a,b,.36);if(hs)sw(c,st,a,b,.59);if(hm)sw(c,m,a,b,.64);if(hh)sw(c,h,a,b,.95);}
-          sw(o,n,a,b,.02);
+          // Oxygen and nitrogen do not settle apart: air stays mixed top to bottom. They trade places between
+          // the tile above and the tile below, mass for mass, the same way they do sideways.
+          { let dv=(o[a]-o[b])*KAV; if(dv>.0005||dv<-.0005){ if(dv>0){if(dv>n[b])dv=n[b];} else if(-dv>n[a])dv=-n[a]; o[a]-=dv;o[b]+=dv;n[a]+=dv;n[b]-=dv; } }
           if(hs){sw(o,st,a,b,.44);sw(n,st,a,b,.36);if(hm)sw(st,m,a,b,.11);if(hh)sw(st,h,a,b,.89);}
           if(hm){sw(o,m,a,b,.5);sw(n,m,a,b,.43);if(hh)sw(m,h,a,b,.88);}
           if(hh){sw(o,h,a,b,.94);sw(n,h,a,b,.93);}
@@ -2287,7 +2289,7 @@ function updateTip(){
   if(e){
     const dirW=e.dir>0?'right':'left';
     switch(e.type){
-      case 'core':{const g0=GOALS[S.goal];const held=Object.entries(S.store).filter(([,v])=>v>0).map(([k,v])=>v+' '+IT[k].n.toLowerCase()).join(', ');h=`<div class="t">The Great Forge</div>${held?`<div class="s">Keeping for you: ${held} · E take</div>`:''}<div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes a little oxygen into the hall, and its flue draws CO₂ from around its base: the air beside it stays clean.':'Awake.'}</div>`;break;}
+      case 'core':{const g0=GOALS[S.goal];const held=Object.entries(S.store).filter(([,v])=>v>0).map(([k,v])=>v+' '+IT[k].n.toLowerCase()).join(', ');h=`<div class="t">The Great Forge</div>${held?`<div class="s">Keeping for you: ${held} · E take</div>`:''}<div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes oxygen into the hall whenever the air runs short of it, and its flue draws CO₂ from around its base: the air beside it stays clean.':'Awake.'}</div>`;break;}
       case 'motecoil': h=`<div class="t">Mote coil</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div>`;break;
       case 'charge': h=`<div class="t">Blasting charge</div><div class="s">${e.st||''}</div><div class="m">Destroys every block within about 2 tiles and leaves nothing to salvage. Mine it now to defuse it.</div>`;break;
       case 'candle': h=`<div class="t">Air candle</div><div class="s">${e.st||''}</div><div class="m">Chlorate in the brightsalt breaks down as it burns, releasing 0.3 kg/s of oxygen</div>`;break;
@@ -2374,6 +2376,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.4.4',date:'2026-12-23',notes:[
+    'Fixed: the Great Forge kept breathing out oxygen even when nothing was using it, so an idle hall slowly rose in pressure and oxygen. It now tops the air up to normal (0.22 bar of oxygen) and stops.',
+    'Because of that, Smelters near the Forge no longer start out "burning hot" in oxygen-rich air.',
+    'Fixed: oxygen slowly sank out of the upper air, leaving a hall\'s ceiling short of it after a while. Oxygen and nitrogen now stay mixed from floor to ceiling, as real air does.',
+  ]},
   {v:'0.4.3',date:'2026-12-23',notes:[
     'Less refuelling: Burner drills and Smelters now hold 20 coal, up from 6 and 10. A full drill mines 100 ore, about 2 minutes 40 seconds, before it stops.',
     'F loads 5 coal at a time, so one press no longer empties your pack into a machine. Shift+F fills the tank.',
@@ -2768,7 +2775,7 @@ let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
 // CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
 // from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
-const FORGE_O2=.06, FLUE=.1; // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
+const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.1; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
 const co2Drain=c=>clamp((c-.06)/.14,.25,1);
 function airProblem(i){
   const o=pp(S.go,i), P=pres(i);
@@ -2812,7 +2819,9 @@ function update(dt){
   while(simT>=.1){simT-=.1;gasStep();waterStep(S.tiles,S.wa,waterFlip^=1,S.tk,S.ic);}
   if(boilFx.length){const p=S.player;for(const i of boilFx){const x=i%WW,y=(i/WW)|0;if(Math.random()<.15&&Math.abs(x-p.x)<30&&Math.abs(y-p.y)<20&&S.seen[i])puff(x+.5,y+.8,'s');}boilFx=[];}
   tickVents(dt);
-  addGas(S.core.x,S.core.y-1,'o',FORGE_O2*dt); // the Forge breathes oxygen: enough for one smelter, one burner drill and the dwarf
+  // The Forge breathes oxygen only while the air around it is short of it: full rate below 0.19 bar, tapering to
+  // nothing at FORGE_O2_FULL. It tops the hall up to normal air and stops, so an idle hall does not pressurise.
+  addGas(S.core.x,S.core.y-1,'o',FORGE_O2*clamp((FORGE_O2_FULL-localO2(S.core.x,S.core.y-1))/.03,0,1)*dt);
   takeGas(S.core.x,S.core.y,'c',FLUE*dt,5); // and its flue draws CO2 from around its base, so the air beside it stays clean
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
   updateDoors();

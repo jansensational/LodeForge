@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.5.4 · 24 Dec 2026
+
+- Stage 8 rebalanced. A Vent cap now draws 2½ times what its vent would spill, so the hall's Carbon vent fills two canisters per eruption instead of just under one.
+- Stage 8 asks for 4 CO₂ canisters instead of 6.
+- Stage 8 hint rewritten: it says how much a capped vent gives, and that methane drifting into the hall can be bottled there with a Gas pump.
+- From stage 4 on, the "Out of coal" and "Vein used up" hints take turns with the stage hint instead of covering it.
+
 ## v0.5.3 · 24 Dec 2026
 
 - Smelters take turns: once a second material is waiting, the current batch takes no more, so a drill feeding ore can no longer keep stone waiting for ever.

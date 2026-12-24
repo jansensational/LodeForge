@@ -490,7 +490,7 @@ const GOALS = [
     msg:'Its bones are set. Clockwork benches can now make Storm cells from hydrogen.'},
   {title:'Catch the storm', need:{stormcell:12}, unlock:null, text:'Next the Forge will ask for what the vents breathe out.',
     msg:'Lightning runs in the Forge. Now it wants the deep gases: methane and CO₂.'},
-  {title:'Tame the vents', need:{can_gas:8,can_co2:6}, unlock:'frostcoil', text:'Unlocks Frost coils on the Clockwork bench.',
+  {title:'Tame the vents', need:{can_gas:8,can_co2:4}, unlock:'frostcoil', text:'Unlocks Frost coils on the Clockwork bench.',
     msg:'The vents are tamed. Clockwork benches can now make Frost coils from water and nitrogen.'},
   {title:'Cool its heart', need:{frostcoil:10}, unlock:'heart', text:'Unlocks the Lodestone heart on the Clockwork bench.',
     msg:'The Forge runs cool. One work is left: Clockwork benches can now build Lodestone hearts.'},
@@ -889,6 +889,8 @@ function burnAir(e,need,heatFrac=1){
 // ---------- vents ----------
 // carbon vents breathe hot volcanic gas (it rises at first, then cools and sinks); methane seeps out warm; the air springs are cool
 const VENT_T={c:45,m:35,o:12};
+// a Vent cap seals the vent's mouth and draws on it, so it bottles two and a half times what the vent would spill by itself
+const CAP_DRAW=2.5;
 function tickVents(dt){
   for(const v of S.vents){
     v.t+=dt;
@@ -897,7 +899,7 @@ function tickVents(dt){
     v.blk=false; v.cap=false;
     if(!v.act) continue;
     const amt=v.rate*dt, cap=entAt(v.x,v.y-1);
-    if(cap&&cap.type==='ventcap'&&cap.outN<4){cap.acc=(cap.acc||0)+amt;cap.k=v.k;v.cap=true;continue;}
+    if(cap&&cap.type==='ventcap'&&cap.outN<4){cap.acc=(cap.acc||0)+amt*CAP_DRAW;cap.k=v.k;v.cap=true;continue;}
     const i=(v.y-1)*WW+v.x;
     if(gasOpen(v.x,v.y-1)&&pres(i)>5){v.blk=true;continue;}
     // an Air spring only flows into air that is short of oxygen, so it cannot pressurise the hall for ever
@@ -2268,10 +2270,10 @@ function nextHint(){
   if(S.goal===0&&!types.has('belt')) return '<b>Next:</b> lay Belts from the smelter\'s output arrow toward the Great Forge. Belts push into whatever they run into.';
   // --- machines that have stopped for want of coal: easy to miss from across the hall ---
   const dry=[...S.ents.values()].filter(outOfCoal);
-  if(dry.length&&S.goal<GOALS.length){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
+  if(dry.length&&S.goal<GOALS.length&&(S.goal<3||S.time%30<8)){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (20 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
   const bare=[...S.ents.values()].filter(noOre).length;
-  if(bare&&types.has('furnace')&&S.goal<GOALS.length) return '<b>Vein used up:</b> '+bare+' drill'+(bare>1?'s have':' has')+' no ore underneath and '+(bare>1?'blink':'blinks')+' a struck-through ore sign. Pick the drill up with the <b>left mouse button</b> and place it on fresh ore. The tooltip of an ore block and of a working drill shows how much is left.';
+  if(bare&&types.has('furnace')&&S.goal<GOALS.length&&(S.goal<3||(S.time%30>=8&&S.time%30<16))) return '<b>Vein used up:</b> '+bare+' drill'+(bare>1?'s have':' has')+' no ore underneath and '+(bare>1?'blink':'blinks')+' a struck-through ore sign. Pick the drill up with the <b>left mouse button</b> and place it on fresh ore. The tooltip of an ore block and of a working drill shows how much is left.';
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
   if(!types.has('planter')) return have('planter')
     ?'<b>Clean the air:</b> you carry a <b>Glowmoss planter</b>. It turns CO₂ back into oxygen, and needs light and water. An easy spot: on the floor at the <b>west edge of the pool</b>, east of the copper, under the wall torch. It drinks from the pool by itself.'
@@ -2296,7 +2298,7 @@ function nextHint(){
   }
   if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself.';
   if(S.goal===6) return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on a Clockwork bench (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
-  if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> placed on top of a natural vent bottles what it erupts. The <b>Carbon vent</b> is at the west end of the hall; the <b>Methane vent</b> is about 80 blocks east, down the east tunnel. A Gas pump set to CO₂ on the floor beside your smelters works too. Neither gas can be breathed: watch your air line near a vent.';
+  if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
   if(S.goal===8) return '<b>Frost coils</b> take 3 copper plates, 2 water casks and 1 nitrogen canister on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end.';
   if(S.goal===9) return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells and 1 Frost coil on a Clockwork bench (<b>Q</b>). Five hearts need 10 cores, 10 frames, 10 cells and 5 coils: keep every line you built running.';
   // --- optional systems, most useful first ---
@@ -2441,7 +2443,7 @@ function updateTip(){
       const v=ventMap.get(i);
       if(v){const avg=v.rate*v.on/(v.on+v.off);
         h=`<div class="t">${VENT_N[v.k]}</div><div class="s">${v.act?(v.cap?'Erupting into a vent cap':v.blk?'Erupting, but held back by the pressure of the air above it':'Erupting')+' · '+Math.ceil(v.on-v.t)+' s left':'Dormant · erupts in '+Math.ceil(v.off-v.t)+' s'}</div>
-          <div class="m">${v.rate} kg/s of ${GAS_N[v.k].toLowerCase()} for ${v.on} s, then rests ${v.off} s · about ${avg.toFixed(2)} kg/s on average</div><div class="m">Place a Vent cap on top to bottle it</div>`;}
+          <div class="m">${v.rate} kg/s of ${GAS_N[v.k].toLowerCase()} for ${v.on} s, then rests ${v.off} s · about ${avg.toFixed(2)} kg/s on average</div><div class="m">A Vent cap on top draws out 2½ times as much and bottles it</div>`;}
     }
     else if(t!==AIR&&SOL[t]){h=`<div class="t">${TP[t].n}</div>`;if(t===ICE)h+=`<div class="m">${Math.round(S.tk[i])} °C · melts above 0 °C${S.tk[i]>0?' (melting now)':''} · mine it for a water cask</div>`;else if(t===DOOR)h+=`<div class="m">Blocks gas while shut, but leaks while you stand in it. A powered Rune airlock never leaks.</div>`;else if(t===AQUIFER)h+=`<div class="m">A drill on top pulls endless water casks</div>`;else if(t===STORM)h+=`<div class="m">Spark motes gather here. A Mote coil on top harvests them</div>`;else if(TP[t].ore)h+=`<div class="m">${S.ore[i]} units for a drill</div>`;}
     else {
@@ -2491,6 +2493,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.5.4',date:'2026-12-24',notes:[
+    "Stage 8 rebalanced. A Vent cap now draws 2½ times what its vent would spill, so the hall's Carbon vent fills two canisters per eruption instead of just under one.",
+    "Stage 8 asks for 4 CO₂ canisters instead of 6.",
+    "Stage 8 hint rewritten: it says how much a capped vent gives, and that methane drifting into the hall can be bottled there with a Gas pump.",
+    "From stage 4 on, the \"Out of coal\" and \"Vein used up\" hints take turns with the stage hint instead of covering it.",
+  ]},
   {v:'0.5.3',date:'2026-12-24',notes:[
     'Smelters take turns: once a second material is waiting, the current batch takes no more, so a drill feeding ore can no longer keep stone waiting for ever.',
     'A belt carrying two ingredients no longer jams a Clockwork bench. When the bench is full of one ingredient and stuck waiting for another, the surplus passes on to whatever the bench outputs into (the Great Forge keeps it for you).',

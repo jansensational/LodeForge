@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.5.1 · 24 Dec 2026
+
+- Smelters queue a second material: stone can be loaded while ore is still smelting, and bakes into brick when the ore is done. The tooltip shows what is waiting.
+- F on a machine no longer swaps in a different item when the selected one does not fit. It says there is no room instead.
+- Air springs stop flowing once the air around them is rich in oxygen, so a hall joined to one no longer gains pressure without end.
+- Stage 4 hints now say where to cut stone for brick, and that a Scriptorium uses all the power of two Mote coils.
+- Messages say Forge, not Core.
+
 ## v0.5.0 · 23 Dec 2026
 
 - **Seven new stages:** the Great Forge now has 10. Finishing stage 3 wakes it, and it asks for more. A world that already finished stage 3 carries on at stage 4.

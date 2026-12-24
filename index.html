@@ -900,6 +900,8 @@ function tickVents(dt){
     if(cap&&cap.type==='ventcap'&&cap.outN<4){cap.acc=(cap.acc||0)+amt;cap.k=v.k;v.cap=true;continue;}
     const i=(v.y-1)*WW+v.x;
     if(gasOpen(v.x,v.y-1)&&pres(i)>5){v.blk=true;continue;}
+    // an Air spring only flows into air that is short of oxygen, so it cannot pressurise the hall for ever
+    if(v.k==='o'&&gasOpen(v.x,v.y-1)&&localO2(v.x,v.y-1)>=.3){v.blk=true;continue;}
     if(!addGas(v.x,v.y-1,v.k,amt,VENT_T[v.k])) v.blk=true;
     else if(Math.random()<dt*8&&Math.abs(v.x-S.player.x)<40&&Math.abs(v.y-S.player.y)<26) puff(v.x+.5,v.y-.1,v.k);
   }
@@ -1068,6 +1070,8 @@ function accept(e,item){
     case 'furnace':
       if(item==='coal'&&e.fuel+(has('smelting')?6:4)<=SMELT_TANK){e.fuel+=has('smelting')?6:4;return true;}
       if(SMELT[item]&&(e.inN===0||e.in===item)&&e.inN<20){e.in=item;e.inN++;return true;}
+      // a second kind waits its turn behind the first, so stone can be loaded while ore is still smelting
+      if(SMELT[item]&&e.inN>0&&e.in!==item&&(!(e.qN>0)||e.q===item)&&(e.qN||0)<20){e.q=item;e.qN=(e.qN||0)+1;return true;}
       return false;
     case 'assembler': {
       const r=ASM[e.r], need=r.in[item];
@@ -1176,7 +1180,7 @@ function tickEnt(e,dt){
       if(air<.05){e.st='Smothered: no oxygen for its fire';break;}
       e.on=true; e.st=(air<.95?'Short of air · ':boost>1.1?'Oxygen-rich air, burning hot · ':'')+'Smelting '+IT[e.in].n.toLowerCase();
       e.t+=dt*air*boost;
-      if(e.t>=SMELT_T/(has('smelting')?1.5:1)){e.t=0;e.inN--;e.fuel--;e.out=prod;e.outN++;if(!e.inN)e.in=null;}
+      if(e.t>=SMELT_T/(has('smelting')?1.5:1)){e.t=0;e.inN--;e.fuel--;e.out=prod;e.outN++;if(!e.inN){e.in=null;if(e.qN>0){e.in=e.q;e.inN=e.qN;e.q=null;e.qN=0;}}}
       break;
     }
     case 'assembler': {
@@ -1355,7 +1359,7 @@ function entContents(e){
   if(e.type==='pump'||e.type==='ventcap') add(e.out,e.outN);
   if(e.type==='airvent') for(const k of e.q) add(k,1);
   if(e.type==='lab') for(const k in e.packs) add(k,e.packs[k]);
-  if(e.type==='furnace'){add(e.in,e.inN);add(e.out,e.outN);add('coal',Math.floor(e.fuel/4));}
+  if(e.type==='furnace'){add(e.in,e.inN);if(e.qN>0)add(e.q,e.qN);add(e.out,e.outN);add('coal',Math.floor(e.fuel/4));}
   if(e.type==='assembler'){for(const k in e.buf)add(k,e.buf[k]);add(e.out,e.outN);}
   if(e.type==='chest') for(const k in e.inv) add(k,e.inv[k]);
   return c;
@@ -1463,14 +1467,14 @@ function collect(e){
 }
 function insert(e,fill){
   if(e.type==='core'){
-    const g=GOALS[S.goal]; if(!g){toast('The Core is complete.');return;}
+    const g=GOALS[S.goal]; if(!g){toast('The Forge is complete.');return;}
     let total=0;
     for(const k in g.need){
       const n=Math.min(have(k),g.need[k]-(S.delivered[k]||0));
       if(n>0){takeInv(k,n);S.delivered[k]=(S.delivered[k]||0)+n;total+=n;}
     }
-    if(total){coreFlash=1;toast('Delivered '+total+' items to the Core');checkGoal();}
-    else toast('You carry nothing the Core needs right now');
+    if(total){coreFlash=1;toast('Delivered '+total+' items to the Forge');checkGoal();}
+    else toast('You carry nothing the Forge needs right now');
     return;
   }
   // coal goes in a scoop at a time so one press cannot empty your pack into one machine; Shift+F fills the tank
@@ -1486,6 +1490,7 @@ function insert(e,fill){
   if(!n){
     const cands=e.type==='furnace'?['coal','iron_ore','copper_ore','stone']:e.type==='drill'?['coal']:e.type==='generator'?['coal','water']:e.type==='assembler'?Object.keys(ASM[e.r].in):e.type==='lab'?['survey','schematic']
       :e.type==='gasgen'?['can_gas','can_h2']:(e.type==='still'||e.type==='planter')?['water']:e.type==='airvent'?['can_o2','can_n2','water','can_co2','can_gas','can_h2']:[];
+    if(sel&&cands.includes(sel)&&have(sel)){toast('It has no room for more '+IT[sel].n.toLowerCase()+' right now');return;}
     for(const c of cands){const k=tryId(c);if(k){n=k;used=c;break;}}
   }
   toast(n?'Inserted '+n+' '+IT[used].n.toLowerCase()+(used==='coal'&&!fill&&n===SCOOP?' · Shift+F fills the tank':''):'It will not take that, or it is full');
@@ -2274,8 +2279,8 @@ function nextHint(){
   // --- stages 4 to 10: one hint per stage, walking through the system that stage is about ---
   if(S.goal===3){
     if(!types.has('lab')) return '<b>Letters:</b> build a <b>Scriptorium</b> (Tab) inside a pylon\'s area. It turns Delver notes into research. Delver notes take 1 copper plate and 1 gear, by hand or on a bench.';
-    if(!has('drafting')) return '<b>Letters:</b> press <b>T</b>, pick <b>Runic drafting</b>, and press <b>F</b> on the Scriptorium to feed it 10 Delver notes. A Scriptorium needs 40 kW: two Mote coils, or a Steam engine.';
-    return '<b>Rune schematics</b> take 1 rune circuit, 2 brick and 1 iron plate. Craft them in the pack, or press <b>Q</b> on a Clockwork bench until it shows Rune schematic. The Forge also wants 20 Delver notes.';
+    if(!has('drafting')) return '<b>Letters:</b> press <b>T</b>, pick <b>Runic drafting</b>, and press <b>F</b> on the Scriptorium to feed it 10 Delver notes. A Scriptorium needs 40 kW, all that two Mote coils make: add a third coil if a bench shares the network.';
+    return '<b>Rune schematics</b> take 1 rune circuit, 2 brick and 1 iron plate. Craft them in the pack, or press <b>Q</b> on a Clockwork bench until it shows Rune schematic. Brick is smelted stone: cut the stone from a wall or a side tunnel, not the hall floor, and load it into any Smelter with <b>F</b>. The Forge also wants 20 Delver notes.';
   }
   if(S.goal===4){
     if(!types.has('pump')) return '<b>Breath:</b> craft a <b>Gas pump</b> (Tab) and place it inside a pylon\'s area. It bottles one gas from the air right around it; <b>Q</b> picks the gas. Set to oxygen near the Great Forge it fills a canister every few seconds.';
@@ -2418,7 +2423,7 @@ function updateTip(){
         h=`<div class="t">Scriptorium</div><div class="s">${e.st||''}</div><div class="m">${pk||'No packs'} · ${netLine(e)}</div><div class="m">T research · F insert packs</div>`;break;}
       case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
       case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
-      case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load 5 coal or ore · Shift+F fill</div>`;break;
+      case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''}${e.qN>0?', then '+e.qN+' '+IT[e.q].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load the selected ore, stone (all of it) or coal (5) · Shift+F fill coal</div>`;break;
       case 'assembler':{const r=ASM[e.r];h=`<div class="t">Clockwork bench · ${IT[r.out].n}</div><div class="s">${e.st||''}</div><div class="m">${Object.entries(r.in).map(([k,n])=>`${IT[k].n.toLowerCase()} ${e.buf[k]||0}/${n}`).join(' · ')} · out ${e.outN}</div><div class="m">${netLine(e)}</div><div class="m">Q recipe · E take · F insert</div>`;break;}
       case 'chest':{const c=Object.entries(e.inv).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');h=`<div class="t">Chest</div><div class="m">${c||'Empty'} · E take all</div>`;break;}
     }
@@ -2480,6 +2485,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.5.1',date:'2026-12-24',notes:[
+    'Smelters queue a second material: stone can be loaded while ore is still smelting, and bakes into brick when the ore is done. The tooltip shows what is waiting.',
+    'F on a machine no longer swaps in a different item when the selected one does not fit. It says there is no room instead.',
+    'Air springs stop flowing once the air around them is rich in oxygen, so a hall joined to one no longer gains pressure without end.',
+    'Stage 4 hints now say where to cut stone for brick, and that a Scriptorium uses all the power of two Mote coils.',
+    'Messages say Forge, not Core.',
+  ]},
   {v:'0.5.0',date:'2026-12-23',notes:[
     'Seven new stages: the Great Forge now has 10. Finishing stage 3 wakes it, and it asks for more. A world that already finished stage 3 carries on at stage 4.',
     'Stage 4, Teach it letters: Delver notes and Rune schematics, which need a Scriptorium and the research Runic drafting.',

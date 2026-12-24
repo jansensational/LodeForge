@@ -4,6 +4,18 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.5.0 · 23 Dec 2026
+
+- **Seven new stages:** the Great Forge now has 10. Finishing stage 3 wakes it, and it asks for more. A world that already finished stage 3 carries on at stage 4.
+- **Stage 4, Teach it letters:** Delver notes and Rune schematics, which need a Scriptorium and the research Runic drafting.
+- **Stage 5, Give it breath:** oxygen and hydrogen canisters, from Gas pumps and a Galvanic still.
+- **Stages 6 and 7:** Tempered frames (iron, brick, oxygen) and Storm cells (circuits, copper, hydrogen), two new Clockwork bench recipes.
+- **Stage 8, Tame the vents:** methane and CO₂ canisters from the natural vents.
+- **Stages 9 and 10:** Frost coils (copper, water, nitrogen), then five Lodestone hearts built from Rune cores, frames, cells and coils.
+- **Hints:** each new stage has its own hint that walks through the system it uses.
+- **Galvanic stills:** they use far less water. One cask now makes about one canister of hydrogen, so the hall pool lasts.
+- **Gas pumps:** they stop bottling oxygen or nitrogen when the room falls below 0.8 bar, so a pump cannot suffocate the hall.
+
 ## v0.4.6 · 23 Dec 2026
 
 - **Shift+F:** now always loads coal, whatever is selected on the hotbar. Before, it loaded the selected item, so a Smelter could swallow your stone and stay unfuelled.

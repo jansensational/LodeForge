@@ -266,8 +266,8 @@ button.ver:hover{color:var(--text)}
 
 <div id="win" hidden>
   <div class="card">
-    <div class="eyebrow">Stage 3 complete</div>
-    <h2>The forge is awake</h2>
+    <div class="eyebrow">Stage 10 complete</div>
+    <h2>The Lodestone Heart beats</h2>
     <p id="winText">The Core is lit. Your factory keeps running if you want to keep building.</p>
     <button id="winClose">Keep building</button>
   </div>
@@ -332,6 +332,7 @@ const IT = {
   candle:{n:'Air candle',ent:'candle'}, charge:{n:'Blasting charge',ent:'charge'}, still:{n:'Galvanic still',ent:'still'},
   pump:{n:'Gas pump',ent:'pump'}, airvent:{n:'Air vent',ent:'airvent'}, ventcap:{n:'Vent cap',ent:'ventcap'},
   gasgen:{n:'Gas engine',ent:'gasgen'}, sensor:{n:'Echo sensor',ent:'sensor'}, planter:{n:'Glowmoss planter',ent:'planter'}, monitor:{n:'Gas monitor',ent:'monitor'}, airlock:{n:'Rune airlock',ent:'airlock'},
+  frame:{n:'Tempered frame'}, stormcell:{n:'Storm cell'}, frostcoil:{n:'Frost coil'}, heart:{n:'Lodestone heart'},
   can_o2:{n:'Oxygen canister'}, can_co2:{n:'CO₂ canister'}, can_gas:{n:'Methane canister'}, can_h2:{n:'Hydrogen canister'}, can_n2:{n:'Nitrogen canister'},
 };
 // what each item is for, shown in hotbar, pack and crafting tooltips
@@ -343,7 +344,11 @@ const DESC = {
   wood:'Stalkwood from cave mushrooms. Places as planks, and is used in crafting.',
   brick:'Building block and crafting material.',
   iron_plate:'Crafting material.', copper_plate:'Crafting material.', gear:'Crafting material.', circuit:'Crafting material.',
-  cell:'The Great Forge\'s last demand.',
+  cell:'Made on a Clockwork bench. The Great Forge asks for them in stage 3, and Lodestone hearts are built around them.',
+  frame:'Iron tempered in an oxygen blast. Made on a Clockwork bench from 4 iron plates, 2 brick and 1 oxygen canister.',
+  stormcell:'Bottled lightning. Made on a Clockwork bench from 2 rune circuits, 2 copper plates and 1 hydrogen canister.',
+  frostcoil:'A copper coil chilled with nitrogen. Made on a Clockwork bench from 3 copper plates, 2 water casks and 1 nitrogen canister.',
+  heart:'The Great Forge\'s last demand. Made on a Clockwork bench from 2 Rune cores, 2 Tempered frames, 2 Storm cells and 1 Frost coil.',
   torch:'Light. A Glowmoss planter within 3 tiles grows by it, at a third of the speed.',
   water:'Feeds Glowmoss planters, Galvanic stills, Steam engines and Air vents. Press F on the machine.',
   brightsalt:'Crafting material for Air candles.',
@@ -466,11 +471,30 @@ const ASM = [
   {out:'cell',n:1,in:{circuit:2,gear:2,brick:2},t:5,lock:'cell'},
   {out:'survey',n:1,in:{copper_plate:1,gear:1},t:3},
   {out:'schematic',n:1,in:{circuit:1,brick:2,iron_plate:1},t:4,lock:'drafting'},
+  {out:'frame',n:1,in:{iron_plate:4,brick:2,can_o2:1},t:5,lock:'frame'},
+  {out:'stormcell',n:1,in:{circuit:2,copper_plate:2,can_h2:1},t:5,lock:'stormcell'},
+  {out:'frostcoil',n:1,in:{copper_plate:3,water:2,can_n2:1},t:5,lock:'frostcoil'},
+  {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1},t:8,lock:'heart'},
 ];
 const GOALS = [
   {title:'Kindle the Great Forge', need:{iron_plate:25,copper_plate:25}, unlock:'assembler', text:'Unlocks the Clockwork bench.'},
   {title:'Teach it motion', need:{gear:40,circuit:25}, unlock:'cell', text:'Unlocks Rune cores on the Clockwork bench.'},
-  {title:'Wake the Deep Forge', need:{cell:12}, unlock:null, text:'Finishes the Lodeforge.'},
+  {title:'Wake the Deep Forge', need:{cell:12}, unlock:null, text:'The Forge wakes, and asks for more.',
+    msg:'The Great Forge is awake, and hungry. Seven deeper works remain: letters, breath, bones, storm, vents, frost and a heart.'},
+  // Stages 4 to 10 each lean on one of the cave's own systems: research, bottled gases, the natural vents, water.
+  {title:'Teach it letters', need:{survey:20,schematic:10}, unlock:null, text:'Rune schematics need the research Runic drafting.',
+    msg:'The Forge can read. Now it wants to breathe: bottle oxygen and hydrogen for it.'},
+  {title:'Give it breath', need:{can_o2:10,can_h2:8}, unlock:'frame', text:'Unlocks Tempered frames on the Clockwork bench.',
+    msg:'The Forge draws breath. Clockwork benches can now make Tempered frames (Q picks the recipe).'},
+  {title:'Temper its bones', need:{frame:12}, unlock:'stormcell', text:'Unlocks Storm cells on the Clockwork bench.',
+    msg:'Its bones are set. Clockwork benches can now make Storm cells from hydrogen.'},
+  {title:'Catch the storm', need:{stormcell:12}, unlock:null, text:'Next the Forge will ask for what the vents breathe out.',
+    msg:'Lightning runs in the Forge. Now it wants the deep gases: methane and CO₂.'},
+  {title:'Tame the vents', need:{can_gas:8,can_co2:6}, unlock:'frostcoil', text:'Unlocks Frost coils on the Clockwork bench.',
+    msg:'The vents are tamed. Clockwork benches can now make Frost coils from water and nitrogen.'},
+  {title:'Cool its heart', need:{frostcoil:10}, unlock:'heart', text:'Unlocks the Lodestone heart on the Clockwork bench.',
+    msg:'The Forge runs cool. One work is left: Clockwork benches can now build Lodestone hearts.'},
+  {title:'Wake the Lodestone Heart', need:{heart:5}, unlock:null, text:'Finishes the Lodeforge.'},
 ];
 const GAP=.34, DRILL_T=1.6, SMELT_T=2.0, REACH=4.5, GRAV=42, JUMP=14.2, MOVE=6.2;
 
@@ -1213,17 +1237,20 @@ function tickEnt(e,dt){
       e.on=false; e.np=false;
       const i=e.y*WW+e.x;
       if(e.water<=0){const got=takeGas(e.x,e.y,'w',Math.min(1,.4*dt*4),1);e.water+=got;}
-      if(e.water<=0){e.st='Needs water: stand it in a pool or feed water casks';break;}
+      if(e.water<=0){e.st='Needs water: stand it in a pool or feed water casks (F)';break;}
       if(gasOpen(e.x,e.y)&&pres(i)>3){e.st='Air too dense: gas has nowhere to go';break;}
       const rate=drawPower(e); if(!rate) break;
-      const use=Math.min(e.water,.1*dt*rate); e.water-=use;
-      addGas(e.x,e.y,'o',use*3,35); addGas(e.x,e.y-1,'h',use*1.5,35);
+      // one cask of water yields 15 kg of oxygen and 7.5 kg of hydrogen (game units), so the hall pool's 24 casks go a long way
+      const use=Math.min(e.water,.02*dt*rate); e.water-=use;
+      addGas(e.x,e.y,'o',use*15,35); addGas(e.x,e.y-1,'h',use*7.5,35);
       e.on=true; e.st='Splitting water · '+(.3*rate).toFixed(2)+' kg/s oxygen';
       break;
     }
     case 'pump': {
       pushOut(e); e.on=false; e.np=false;
       if(e.outN>=4){e.st='Output full: nothing takes the canisters';break;}
+      // oxygen and nitrogen are the air itself: the pump will not thin a room below 0.8 bar, so it cannot suffocate the hall
+      if((e.f==='o'||e.f==='n')&&pres(e.y*WW+e.x)<.8){e.st='Air too thin here to bottle';break;}
       const rate=drawPower(e); if(!rate) break;
       const want=(e.f==='w'?.3:1)*dt*rate, got=takeGas(e.x,e.y,e.f,want,1);
       e.acc+=got; e.on=got>0;
@@ -1342,6 +1369,7 @@ function checkGoal(){
   if(g.unlock){S.unlocked.add(g.unlock);}
   if(g.unlock==='assembler') toast('The Great Forge stirs. The Clockwork bench is unlocked. Craft one in the Pack (Tab).',true);
   else if(g.unlock==='cell') toast('The Forge remembers its runes. Clockwork benches can now make Rune cores (Q picks the recipe).',true);
+  else if(g.msg) toast(g.msg,true);
   if(S.goal>=GOALS.length){S.won=true;showWin();}
   hudDirty=true; invDirty=true;
   checkGoal(); // in case the store already covered the whole new stage
@@ -1894,6 +1922,17 @@ function drawItem(g,id,x,y,s){
       g.fillStyle='#1c1f24';g.fillRect(x+5*u,y+7*u,3*u,2*u);return;
     case 'cell':{g.fillStyle='#5a3a14';g.fillRect(x+5*u,y+2*u,6*u,12*u);g.fillStyle='#f2a03d';g.fillRect(x+6*u,y+4*u,4*u,8*u);
       g.fillStyle='#ffe2a6';g.fillRect(x+6*u,y+4*u,2*u,3*u);g.fillStyle='#8c8f96';g.fillRect(x+4*u,y+1*u,8*u,2*u);g.fillRect(x+4*u,y+13*u,8*u,2*u);return;}
+    case 'frame':{g.fillStyle='#3b4450';g.fillRect(x+2*u,y+2*u,12*u,12*u);g.fillStyle='#aeb9c6';g.fillRect(x+3*u,y+3*u,10*u,10*u);
+      g.clearRect(x+5.5*u,y+5.5*u,5*u,5*u);g.fillStyle='#3b4450';g.fillRect(x+5*u,y+5*u,6*u,.8*u);g.fillRect(x+5*u,y+10.2*u,6*u,.8*u);g.fillRect(x+5*u,y+5*u,.8*u,6*u);g.fillRect(x+10.2*u,y+5*u,.8*u,6*u);
+      g.fillStyle='#e9f1fa';g.fillRect(x+3.5*u,y+3.5*u,3*u,.9*u);g.fillStyle='#6f7b89';for(const [a,b] of [[3.6,11.6],[11.6,3.6],[11.6,11.6]])g.fillRect(x+a*u,y+b*u,.9*u,.9*u);return;}
+    case 'stormcell':{g.fillStyle='#39404a';g.fillRect(x+4*u,y+2*u,8*u,13*u);g.fillStyle='#16324a';g.fillRect(x+5*u,y+4*u,6*u,9*u);
+      g.fillStyle='#8fe3ff';g.beginPath();g.moveTo(x+9.5*u,y+4.5*u);g.lineTo(x+6*u,y+9*u);g.lineTo(x+8*u,y+9*u);g.lineTo(x+6.5*u,y+12.5*u);g.lineTo(x+10*u,y+8*u);g.lineTo(x+8*u,y+8*u);g.closePath();g.fill();
+      g.fillStyle='#c9a24a';g.fillRect(x+6*u,y+1*u,4*u,1.5*u);return;}
+    case 'frostcoil':{g.strokeStyle='#d98a55';g.lineWidth=1.6*u;for(let k=0;k<3;k++){g.beginPath();g.ellipse(x+8*u,y+(4.5+k*3.5)*u,4.5*u,1.6*u,0,0,Math.PI*2);g.stroke();}
+      g.fillStyle='#dff4ff';g.fillRect(x+7.4*u,y+1*u,1.2*u,4*u);g.fillRect(x+6*u,y+2.4*u,4*u,1.2*u);g.fillStyle='#9fd8ff';g.fillRect(x+12*u,y+12*u,1.5*u,1.5*u);g.fillRect(x+2.5*u,y+6*u,1.2*u,1.2*u);return;}
+    case 'heart':{g.fillStyle='#2a2f3a';g.beginPath();g.moveTo(x+8*u,y+1*u);g.lineTo(x+14*u,y+6*u);g.lineTo(x+11.5*u,y+14*u);g.lineTo(x+4.5*u,y+14*u);g.lineTo(x+2*u,y+6*u);g.closePath();g.fill();
+      g.fillStyle='#f2a03d';g.beginPath();g.moveTo(x+8*u,y+3.5*u);g.lineTo(x+11.5*u,y+6.8*u);g.lineTo(x+10*u,y+12*u);g.lineTo(x+6*u,y+12*u);g.lineTo(x+4.5*u,y+6.8*u);g.closePath();g.fill();
+      g.fillStyle='#ffe9b0';g.fillRect(x+7*u,y+6*u,2*u,3.5*u);g.fillStyle='#8fe3ff';g.fillRect(x+7.5*u,y+10*u,1*u,1.2*u);return;}
     case 'survey': g.fillStyle='#7a5230';g.fillRect(x+3*u,y+2*u,10*u,13*u);g.fillStyle='#e9e1cf';g.fillRect(x+4.5*u,y+4*u,7*u,9.5*u);
       g.fillStyle='#8a8378';g.fillRect(x+5.5*u,y+6*u,5*u,.8*u);g.fillRect(x+5.5*u,y+8*u,4*u,.8*u);
       g.fillStyle='#e0772f';g.fillRect(x+5.5*u,y+10*u,3*u,2*u);g.fillStyle='#9aa3ad';g.fillRect(x+6*u,y+1.2*u,4*u,2*u);return;
@@ -2212,7 +2251,7 @@ function nextHint(){
   if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. The air beside the <b>Great Forge</b> stays clean.';
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
-  if(S.won) return 'Keep delving. Cap the far vents, split water for air, and build a rune core works that runs itself.';
+  if(S.won) return 'The Lodestone Heart beats. Keep delving: the factory is yours to grow.';
   if(S.goal===0&&!types.has('drill')) return '<b>Start:</b> walk east to the pale <b>iron outcrop</b>. Select the Burner drill (1) and right-click to place it on top of the ore. Press <b>F</b> on it to load coal.';
   if(S.goal===0&&!types.has('furnace')) return '<b>Next:</b> place the Smelter on the side the drill\'s orange arrow points to. Ore flows straight in. Fuel it with <b>F</b>.';
   if(S.goal===0&&!types.has('belt')) return '<b>Next:</b> lay Belts from the smelter\'s output arrow toward the Great Forge. Belts push into whatever they run into.';
@@ -2232,6 +2271,23 @@ function nextHint(){
   if(S.goal===1&&!types.has('assembler')) return '<b>Next:</b> craft a <b>Clockwork bench</b> (Tab). Gears take 2 iron plates and rune circuits take 1 iron and 2 copper; you can craft both by hand, but a bench makes them for you. Put it inside a pylon\'s shaded area.';
   if(S.goal===1&&!((S.delivered.gear||0)>=10)) return '<b>Automate it:</b> a Clockwork bench at the <b>end of a belt, right beside the Great Forge</b>, is fed plates by the belt and pushes what it makes straight into the Forge. <b>Q</b> on a bench picks what it makes; <b>F</b> loads it by hand.';
   if(S.goal===2&&!((S.delivered.cell||0)>0)) return '<b>Rune cores</b> take 2 rune circuits, 2 gears and 2 brick, and only a Clockwork bench can make them: press <b>Q</b> on a bench until it shows Rune core. Brick comes from smelting <b>stone</b> in a Smelter.';
+  // --- stages 4 to 10: one hint per stage, walking through the system that stage is about ---
+  if(S.goal===3){
+    if(!types.has('lab')) return '<b>Letters:</b> build a <b>Scriptorium</b> (Tab) inside a pylon\'s area. It turns Delver notes into research. Delver notes take 1 copper plate and 1 gear, by hand or on a bench.';
+    if(!has('drafting')) return '<b>Letters:</b> press <b>T</b>, pick <b>Runic drafting</b>, and press <b>F</b> on the Scriptorium to feed it 10 Delver notes. A Scriptorium needs 40 kW: two Mote coils, or a Steam engine.';
+    return '<b>Rune schematics</b> take 1 rune circuit, 2 brick and 1 iron plate. Craft them in the pack, or press <b>Q</b> on a Clockwork bench until it shows Rune schematic. The Forge also wants 20 Delver notes.';
+  }
+  if(S.goal===4){
+    if(!types.has('pump')) return '<b>Breath:</b> craft a <b>Gas pump</b> (Tab) and place it inside a pylon\'s area. It bottles one gas from the air right around it; <b>Q</b> picks the gas. Set to oxygen near the Great Forge it fills a canister every few seconds.';
+    if(!has('splitting')) return '<b>Hydrogen</b> comes from splitting water. Press <b>T</b> and research <b>Water splitting</b> (10 Delver notes).';
+    if(!types.has('still')) return '<b>Hydrogen:</b> craft a <b>Galvanic still</b> and stand it in the pool east of the copper, inside a pylon\'s area. It needs 40 kW.';
+    return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
+  }
+  if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. A Gas pump whose arrow points at the bench feeds it canisters by itself.';
+  if(S.goal===6) return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on a Clockwork bench (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
+  if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> placed on top of a natural vent bottles what it erupts. The <b>Carbon vent</b> is at the west end of the hall; the <b>Methane vent</b> is about 80 blocks east, down the east tunnel. A Gas pump set to CO₂ on the floor beside your smelters works too. Neither gas can be breathed: watch your air line near a vent.';
+  if(S.goal===8) return '<b>Frost coils</b> take 3 copper plates, 2 water casks and 1 nitrogen canister on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end.';
+  if(S.goal===9) return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells and 1 Frost coil on a Clockwork bench (<b>Q</b>). Five hearts need 10 cores, 10 frames, 10 cells and 5 coils: keep every line you built running.';
   // --- optional systems, most useful first ---
   if(S.goal>=1&&!S.madeCatwalk&&p.stuffyT!==undefined) return '<b>CO₂ pools on the floor.</b> Build <b>Catwalks</b> (Tab) to walk above it: gas flows through the grating. Jump up through them; hold <b>S</b> to drop down. <b>Stone doors</b> seal rooms and open as you pass.';
   if(S.madeDoor&&!types.has('airlock')&&S.goal>=1) return '<b>Doors leak</b> while you stand in them. Research <b>Rune airlocks</b> (T): powered doors you can walk through that never let gas through.';
@@ -2247,7 +2303,7 @@ function nextHint(){
 function updateGoalCard(){
   const g0=GOALS[Math.min(S.goal,GOALS.length-1)], done=S.goal>=GOALS.length;
   $('goalStep').textContent=done?'The Great Forge · complete':`The Great Forge · stage ${S.goal+1} of ${GOALS.length}`;
-  $('goalTitle').textContent=done?'The forge is awake':g0.title;
+  $('goalTitle').textContent=done?'The Lodestone Heart beats':g0.title;
   let h='';
   if(!done) for(const k in g0.need){
     const d=S.delivered[k]||0,n=g0.need[k];
@@ -2413,7 +2469,7 @@ function hud(dt){
 }
 function showWin(){
   const m=Math.round(S.time/60);
-  $('winText').textContent=`The Core is lit after ${m} minute${m===1?'':'s'} underground. Your factory keeps running if you want to keep building.`;
+  $('winText').textContent=`The Lodestone Heart beats after ${m} minute${m===1?'':'s'} underground. Your factory keeps running if you want to keep building.`;
   $('win').hidden=false;
 }
 
@@ -2424,6 +2480,17 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.5.0',date:'2026-12-23',notes:[
+    'Seven new stages: the Great Forge now has 10. Finishing stage 3 wakes it, and it asks for more. A world that already finished stage 3 carries on at stage 4.',
+    'Stage 4, Teach it letters: Delver notes and Rune schematics, which need a Scriptorium and the research Runic drafting.',
+    'Stage 5, Give it breath: oxygen and hydrogen canisters, from Gas pumps and a Galvanic still.',
+    'Stages 6 and 7: Tempered frames (iron, brick, oxygen) and Storm cells (circuits, copper, hydrogen), two new Clockwork bench recipes.',
+    'Stage 8, Tame the vents: methane and CO₂ canisters from the natural vents.',
+    'Stages 9 and 10: Frost coils (copper, water, nitrogen), then five Lodestone hearts built from Rune cores, frames, cells and coils.',
+    'Each new stage has its own hint that walks through the system it uses.',
+    'Galvanic stills use far less water: one cask now makes about one canister of hydrogen, so the hall pool lasts.',
+    'Gas pumps stop bottling oxygen or nitrogen when the room falls below 0.8 bar, so a pump cannot suffocate the hall.',
+  ]},
   {v:'0.4.6',date:'2026-12-23',notes:[
     'Shift+F now always loads coal, whatever is selected on the hotbar. Before, it loaded the selected item, so a Smelter could swallow your stone and stay unfuelled.',
     'Drops are marked: any gap in the floor near the dwarf that is too deep to jump back out of (3 blocks or more) shows an amber dashed edge and a down arrow, even in the dark.',
@@ -2646,7 +2713,7 @@ function deserialize(d){
   return {v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
     vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
     ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
-    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won,time:num(d.time),
+    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),
     research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(serialize()));}catch(err){}}

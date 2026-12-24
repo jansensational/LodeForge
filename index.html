@@ -901,7 +901,7 @@ function tickVents(dt){
     const i=(v.y-1)*WW+v.x;
     if(gasOpen(v.x,v.y-1)&&pres(i)>5){v.blk=true;continue;}
     // an Air spring only flows into air that is short of oxygen, so it cannot pressurise the hall for ever
-    if(v.k==='o'&&gasOpen(v.x,v.y-1)&&localO2(v.x,v.y-1)>=.3){v.blk=true;continue;}
+    if(v.k==='o'&&gasOpen(v.x,v.y-1)&&(localO2(v.x,v.y-1)>=.3||pres(i)>=1.15)){v.blk=true;continue;}
     if(!addGas(v.x,v.y-1,v.k,amt,VENT_T[v.k])) v.blk=true;
     else if(Math.random()<dt*8&&Math.abs(v.x-S.player.x)<40&&Math.abs(v.y-S.player.y)<26) puff(v.x+.5,v.y-.1,v.k);
   }
@@ -2434,7 +2434,7 @@ function updateTip(){
     else if(TP[t].vent){
       const v=ventMap.get(i);
       if(v){const avg=v.rate*v.on/(v.on+v.off);
-        h=`<div class="t">${VENT_N[v.k]}</div><div class="s">${v.act?(v.cap?'Erupting into a vent cap':v.blk?'Erupting, but blocked or overpressured':'Erupting')+' · '+Math.ceil(v.on-v.t)+' s left':'Dormant · erupts in '+Math.ceil(v.off-v.t)+' s'}</div>
+        h=`<div class="t">${VENT_N[v.k]}</div><div class="s">${v.act?(v.cap?'Erupting into a vent cap':v.blk?'Erupting, but held back by the pressure of the air above it':'Erupting')+' · '+Math.ceil(v.on-v.t)+' s left':'Dormant · erupts in '+Math.ceil(v.off-v.t)+' s'}</div>
           <div class="m">${v.rate} kg/s of ${GAS_N[v.k].toLowerCase()} for ${v.on} s, then rests ${v.off} s · about ${avg.toFixed(2)} kg/s on average</div><div class="m">Place a Vent cap on top to bottle it</div>`;}
     }
     else if(t!==AIR&&SOL[t]){h=`<div class="t">${TP[t].n}</div>`;if(t===ICE)h+=`<div class="m">${Math.round(S.tk[i])} °C · melts above 0 °C${S.tk[i]>0?' (melting now)':''} · mine it for a water cask</div>`;else if(t===DOOR)h+=`<div class="m">Blocks gas while shut, but leaks while you stand in it. A powered Rune airlock never leaks.</div>`;else if(t===AQUIFER)h+=`<div class="m">A drill on top pulls endless water casks</div>`;else if(t===STORM)h+=`<div class="m">Spark motes gather here. A Mote coil on top harvests them</div>`;else if(TP[t].ore)h+=`<div class="m">${S.ore[i]} units for a drill</div>`;}
@@ -2485,6 +2485,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.5.2',date:'2026-12-24',notes:[
+    'Found the rising hall pressure: an Air spring kept pouring pure oxygen into the caves, which squeezed the old air toward the Forge. Springs now stop once the air above them reaches 1.15 bar.',
+    'The Great Forge\'s flue is now a safety valve too: above 1.3 bar it bleeds air up the chimney, so a hall that is already over-pressured settles over about a quarter of an hour.',
+    'Vent tooltip: a held-back vent now says the air pressure above it is holding it back.',
+  ]},
   {v:'0.5.1',date:'2026-12-24',notes:[
     'Smelters queue a second material: stone can be loaded while ore is still smelting, and bakes into brick when the ore is done. The tooltip shows what is waiting.',
     'F on a machine no longer swaps in a different item when the selected one does not fit. It says there is no room instead.',
@@ -2961,6 +2966,11 @@ function update(dt){
   // nothing at FORGE_O2_FULL. It tops the hall up to normal air and stops, so an idle hall does not pressurise.
   addGas(S.core.x,S.core.y-1,'o',FORGE_O2*clamp((FORGE_O2_FULL-localO2(S.core.x,S.core.y-1))/.03,0,1)*dt);
   takeGas(S.core.x,S.core.y,'c',FLUE*dt,5); // and its flue draws CO2 from around its base, so the air beside it stays clean
+  // the flue is also the hall's safety valve: above 1.3 bar it bleeds air of every kind up the chimney, faster the
+  // higher the pressure, so a hall that something has pumped up (an Air spring, a Galvanic still) settles again
+  { const cx=S.core.x, cy=S.core.y-1, P=gasOpen(cx,cy)?pres(cy*WW+cx):0;
+    if(P>1.3){ const f=Math.min(.2,(P-1.3)*.03*dt);
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++) if(gasOpen(cx+dx,cy+dy)){const i=(cy+dy)*WW+cx+dx;S.go[i]*=1-f;S.gn[i]*=1-f;S.gc[i]*=1-f;S.gm[i]*=1-f;S.gh[i]*=1-f;S.gs[i]*=1-f;} } }
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
   updateDoors();
   monT-=dt; if(monT<=0||!mon){monT=1;scanMonitors();}

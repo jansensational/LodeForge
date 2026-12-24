@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.5.2 · 24 Dec 2026
+
+- Found the rising hall pressure: an Air spring kept pouring pure oxygen into the caves, which squeezed the old air toward the Forge. Springs now stop once the air above them reaches 1.15 bar.
+- The Great Forge's flue is now a safety valve too: above 1.3 bar it bleeds air up the chimney, so a hall that is already over-pressured settles over about a quarter of an hour.
+- Vent tooltip: a held-back vent now says the air pressure above it is holding it back.
+
 ## v0.5.1 · 24 Dec 2026
 
 - Smelters queue a second material: stone can be loaded while ore is still smelting, and bakes into brick when the ore is done. The tooltip shows what is waiting.

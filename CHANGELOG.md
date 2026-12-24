@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.5.3 · 24 Dec 2026
+
+- Smelters take turns: once a second material is waiting, the current batch takes no more, so a drill feeding ore can no longer keep stone waiting for ever.
+- A belt carrying two ingredients no longer jams a Clockwork bench. When the bench is full of one ingredient and stuck waiting for another, the surplus passes on to whatever the bench outputs into (the Great Forge keeps it for you).
+- A Gas pump with nothing at its arrow drops its canisters into the machine or belt directly below it, so a pump can sit on top of a bench.
+- Stage 6 hint mentions the pump-above-the-bench layout.
+
 ## v0.5.2 · 24 Dec 2026
 
 - Found the rising hall pressure: an Air spring kept pouring pure oxygen into the caves, which squeezed the old air toward the Forge. Springs now stop once the air above them reaches 1.15 bar.

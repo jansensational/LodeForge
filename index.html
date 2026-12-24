@@ -1069,7 +1069,8 @@ function accept(e,item){
       return false;
     case 'furnace':
       if(item==='coal'&&e.fuel+(has('smelting')?6:4)<=SMELT_TANK){e.fuel+=has('smelting')?6:4;return true;}
-      if(SMELT[item]&&(e.inN===0||e.in===item)&&e.inN<20){e.in=item;e.inN++;return true;}
+      // once something else is waiting, the current batch takes no more: it finishes and the two kinds take turns
+      if(SMELT[item]&&(e.inN===0||(e.in===item&&!(e.qN>0)))&&e.inN<20){e.in=item;e.inN++;return true;}
       // a second kind waits its turn behind the first, so stone can be loaded while ore is still smelting
       if(SMELT[item]&&e.inN>0&&e.in!==item&&(!(e.qN>0)||e.q===item)&&(e.qN||0)<20){e.q=item;e.qN=(e.qN||0)+1;return true;}
       return false;
@@ -1098,12 +1099,17 @@ function accept(e,item){
 // stands at the bench's output side (the Forge, a chest, another belt), so one stray plate cannot jam the line.
 // Parts the recipe does use still wait their turn. One hop only, and never into a second bench.
 function passBench(b,item){
-  if(b.type!=='assembler'||ASM[b.r].in[item]) return false;
+  if(b.type!=='assembler') return false;
+  // an ingredient the bench is full of passes on only while the bench is stuck waiting for a different one,
+  // so a belt carrying two ingredients cannot jam itself; a bench that is working still holds the belt back
+  const r=ASM[b.r]; if(r.in[item]&&!Object.keys(r.in).some(k=>(b.buf[k]||0)<r.in[k])) return false;
   const n=entAt(b.x+b.dir,b.y);
   return !!(n&&n!==b&&n.type!=='assembler'&&accept(n,item));
 }
 function pushOut(e){
-  if(e.outN>0){const t=entAt(e.x+e.dir,e.y);if(t&&accept(t,e.out)){e.outN--;if(!e.outN&&e.type!=='furnace')e.out=e.out;}}
+  if(e.outN>0){const t=entAt(e.x+e.dir,e.y);if(t&&accept(t,e.out)){e.outN--;if(!e.outN&&e.type!=='furnace')e.out=e.out;}
+    // a Gas pump with nothing at its arrow drops its canisters into the machine or belt directly below it
+    else if(e.type==='pump'){const d=entAt(e.x,e.y+1);if(d&&d!==e&&accept(d,e.out))e.outN--;}}
 }
 // Blasting charges: brightsalt and coal packed into a keg. After the fuse it destroys every breakable block
 // (and placed fixture) within BLAST_R tiles and leaves nothing to pick up: speed in exchange for materials.
@@ -2288,7 +2294,7 @@ function nextHint(){
     if(!types.has('still')) return '<b>Hydrogen:</b> craft a <b>Galvanic still</b> and stand it in the pool east of the copper, inside a pylon\'s area. It needs 40 kW.';
     return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
   }
-  if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. A Gas pump whose arrow points at the bench feeds it canisters by itself.';
+  if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself.';
   if(S.goal===6) return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on a Clockwork bench (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> placed on top of a natural vent bottles what it erupts. The <b>Carbon vent</b> is at the west end of the hall; the <b>Methane vent</b> is about 80 blocks east, down the east tunnel. A Gas pump set to CO₂ on the floor beside your smelters works too. Neither gas can be breathed: watch your air line near a vent.';
   if(S.goal===8) return '<b>Frost coils</b> take 3 copper plates, 2 water casks and 1 nitrogen canister on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end.';
@@ -2485,6 +2491,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.5.3',date:'2026-12-24',notes:[
+    'Smelters take turns: once a second material is waiting, the current batch takes no more, so a drill feeding ore can no longer keep stone waiting for ever.',
+    'A belt carrying two ingredients no longer jams a Clockwork bench. When the bench is full of one ingredient and stuck waiting for another, the surplus passes on to whatever the bench outputs into (the Great Forge keeps it for you).',
+    'A Gas pump with nothing at its arrow drops its canisters into the machine or belt directly below it, so a pump can sit on top of a bench.',
+    'Stage 6 hint mentions the pump-above-the-bench layout.',
+  ]},
   {v:'0.5.2',date:'2026-12-24',notes:[
     'Found the rising hall pressure: an Air spring kept pouring pure oxygen into the caves, which squeezed the old air toward the Forge. Springs now stop once the air above them reaches 1.15 bar.',
     'The Great Forge\'s flue is now a safety valve too: above 1.3 bar it bleeds air up the chimney, so a hall that is already over-pressured settles over about a quarter of an hour.',

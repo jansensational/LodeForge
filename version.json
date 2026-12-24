@@ -1,10 +1,9 @@
 {
-  "version": "0.5.4",
+  "version": "0.5.5",
   "date": "2026-12-24",
   "notes": [
-    "Stage 8 rebalanced. A Vent cap now draws 2½ times what its vent would spill, so the hall's Carbon vent fills two canisters per eruption instead of just under one.",
-    "Stage 8 asks for 4 CO₂ canisters instead of 6.",
-    "Stage 8 hint rewritten: it says how much a capped vent gives, and that methane drifting into the hall can be bottled there with a Gas pump.",
-    "From stage 4 on, the \"Out of coal\" and \"Vein used up\" hints take turns with the stage hint instead of covering it."
+    "A Gas pump set to nitrogen or oxygen now stops when that gas itself runs low around it. Before, methane drifting in kept the pressure up, so a nitrogen pump could drain the hall's nitrogen and leave it mostly methane.",
+    "The pump's tooltip says when it is waiting for the air to mix back.",
+    "A drill on Aquifer rock no longer claims its vein will run out: the tooltip says the aquifer never runs dry."
   ]
 }

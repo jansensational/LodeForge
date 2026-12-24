@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.5.5 · 24 Dec 2026
+
+- A Gas pump set to nitrogen or oxygen now stops when that gas itself runs low around it. Before, methane drifting in kept the pressure up, so a nitrogen pump could drain the hall's nitrogen and leave it mostly methane.
+- The pump's tooltip says when it is waiting for the air to mix back.
+- A drill on Aquifer rock no longer claims its vein will run out: the tooltip says the aquifer never runs dry.
+
 ## v0.5.4 · 24 Dec 2026
 
 - Stage 8 rebalanced. A Vent cap now draws 2½ times what its vent would spill, so the hall's Carbon vent fills two canisters per eruption instead of just under one.

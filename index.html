@@ -1263,6 +1263,9 @@ function tickEnt(e,dt){
       if(e.outN>=4){e.st='Output full: nothing takes the canisters';break;}
       // oxygen and nitrogen are the air itself: the pump will not thin a room below 0.8 bar, so it cannot suffocate the hall
       if((e.f==='o'||e.f==='n')&&pres(e.y*WW+e.x)<.8){e.st='Air too thin here to bottle';break;}
+      // ...and it leaves a floor of each: other gases drifting in can hold the pressure up while the nitrogen or oxygen itself runs out
+      if(e.f==='n'&&pp(S.gn,e.y*WW+e.x)<.6){e.st='Too little nitrogen left here: the pump waits for the air to mix back';break;}
+      if(e.f==='o'&&pp(S.go,e.y*WW+e.x)<.18){e.st='Too little oxygen left here: the pump waits for the air to mix back';break;}
       const rate=drawPower(e); if(!rate) break;
       const want=(e.f==='w'?.3:1)*dt*rate, got=takeGas(e.x,e.y,e.f,want,1);
       e.acc+=got; e.on=got>0;
@@ -2429,8 +2432,8 @@ function updateTip(){
       case 'lamp': h=`<div class="t">Mote lamp</div><div class="m">${netLine(e)}</div>`;break;
       case 'lab':{const pk=Object.entries(e.packs).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');
         h=`<div class="t">Scriptorium</div><div class="s">${e.st||''}</div><div class="m">${pk||'No packs'} · ${netLine(e)}</div><div class="m">T research · F insert packs</div>`;break;}
-      case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
-      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
+      case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
+      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
       case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''}${e.qN>0?', then '+e.qN+' '+IT[e.q].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load the selected ore, stone (all of it) or coal (5) · Shift+F fill coal</div>`;break;
       case 'assembler':{const r=ASM[e.r];h=`<div class="t">Clockwork bench · ${IT[r.out].n}</div><div class="s">${e.st||''}</div><div class="m">${Object.entries(r.in).map(([k,n])=>`${IT[k].n.toLowerCase()} ${e.buf[k]||0}/${n}`).join(' · ')} · out ${e.outN}</div><div class="m">${netLine(e)}</div><div class="m">Q recipe · E take · F insert</div>`;break;}
       case 'chest':{const c=Object.entries(e.inv).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');h=`<div class="t">Chest</div><div class="m">${c||'Empty'} · E take all</div>`;break;}
@@ -2493,6 +2496,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.5.5',date:'2026-12-24',notes:[
+    "A Gas pump set to nitrogen or oxygen now stops when that gas itself runs low around it. Before, methane drifting in kept the pressure up, so a nitrogen pump could drain the hall's nitrogen and leave it mostly methane.",
+    "The pump's tooltip says when it is waiting for the air to mix back.",
+    "A drill on Aquifer rock no longer claims its vein will run out: the tooltip says the aquifer never runs dry.",
+  ]},
   {v:'0.5.4',date:'2026-12-24',notes:[
     "Stage 8 rebalanced. A Vent cap now draws 2½ times what its vent would spill, so the hall's Carbon vent fills two canisters per eruption instead of just under one.",
     "Stage 8 asks for 4 CO₂ canisters instead of 6.",

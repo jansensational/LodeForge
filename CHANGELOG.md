@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.9.0 · 24 Dec 2026
+
+- A Lodestone heart now sets only in a forging room: a sealed room filled with nitrogen at 2 bar and at least 85% nitrogen. A bench out in the hall will not make one.
+- The room needs a powered Gas monitor inside to read it, and the bench tells you what the monitor finds: open space, too little pressure or too little nitrogen.
+- Fill the room from an Air vent fed nitrogen canisters. A Rune airlock two high keeps the pressure in when you walk through; a plain door lets it out each time.
+- Build the room a few steps from the Great Forge: the Forge's flue bleeds pressure right beside it.
+- Walking through a sealed airlock no longer flashes a no-oxygen warning.
+
 ## v0.8.0 · 24 Dec 2026
 
 - The Lodestone pocket now lies in a different place under the hall in every new world, and the hint no longer says where. Move an Echo sensor along the hall floor until a cave with a violet floor shows below.

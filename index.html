@@ -476,7 +476,7 @@ const ASM = [
   {out:'frame',n:1,in:{iron_plate:4,brick:2,can_o2:1},t:5,lock:'frame'},
   {out:'stormcell',n:1,in:{circuit:2,copper_plate:2,can_h2:1},t:5,lock:'stormcell'},
   {out:'frostcoil',n:1,in:{copper_plate:3,water:2,can_n2:1},t:5,lock:'frostcoil'},
-  {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1,lode_ingot:4},t:8,lock:'heart',kw:120}, // kw: this recipe's own draw, and it will not run on less
+  {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1,lode_ingot:4},t:8,lock:'heart',kw:120,room:true}, // kw: this recipe's own draw, and it will not run on less
 ];
 const GOALS = [
   {title:'Kindle the Great Forge', need:{iron_plate:25,copper_plate:25}, unlock:'assembler', text:'Unlocks the Clockwork bench.'},
@@ -950,7 +950,7 @@ function revealView(){
 // Gases are invisible. The dwarf senses only the air within 2 tiles of their head; powered Gas
 // monitors read every tile of the open space connected to them (up to MON_MAX tiles).
 const MON_MAX=2400, MON_RX=50, MON_RY=28;
-let mon=null, monT=0;
+let mon=null, monT=0, monCells=new Map(); // monCells: each powered monitor's own set of tiles
 function scanRoom(e){
   const sx=e.x, sy=e.y, start=sy*WW+sx, q=[start], vis=new Set(q), r={cnt:0,o:0,n:0,c:0,m:0,h:0,s:0,w:0,ok:0,open:false,pmax:0,tox:0,crush:0,co2:0,P:0,ta:0,tn:0,tmax:-99,hot:0};
   while(q.length){
@@ -966,10 +966,22 @@ function scanRoom(e){
       vis.add(j); q.push(j);
     }
   }
-  e.room=r;
+  e.room=r; monCells.set(e,vis);
+}
+// A Lodestone heart sets only in a forging room: sealed, read by a powered Gas monitor, and filled with nitrogen
+// under pressure. Returns null when the bench's room qualifies, or the reason it does not.
+const ROOM_P=2, ROOM_N=.85;
+function forgeRoom(b){
+  let r=null; for(const [m,cells] of monCells) if(cells.has(b.y*WW+b.x)&&m.room){r=m.room;break;}
+  if(!r) return 'A heart sets only in a sealed forging room. Wall this bench in and put a powered Gas monitor in the room with it';
+  if(r.open) return 'The Gas monitor reads open space: the room leaks. Close every gap with blocks and a Rune airlock';
+  const gas=r.o+r.n+r.c+r.m+r.h+r.s, P=r.P/Math.max(1,r.tn), n=gas>0?r.n/gas:0;
+  if(P<ROOM_P||n<ROOM_N) return 'The forging room is at '+P.toFixed(2)+' bar and '+Math.round(n*100)+'% nitrogen: a heart needs '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'%. Release nitrogen canisters from an Air vent in the room';
+  return null;
 }
 function scanMonitors(){
   if(!mon||mon.length!==WW*WH) mon=new Uint8Array(WW*WH); else mon.fill(0);
+  monCells=new Map();
   for(const e of S.ents.values()) if(e.type==='monitor'){ if(e.on) scanRoom(e); else e.room=null; }
 }
 function known(i){
@@ -1228,6 +1240,7 @@ function tickEnt(e,dt){
       if(e.outN>0&&e.out!==r.out){e.st='Output full';break;}
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase();e.t=0;break;}
+      if(r.room){const why=forgeRoom(e);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
       if(r.kw){ // a recipe with its own draw waits, drawing nothing, until the network can spare all of it
         const n=netOf(e), other=n?Math.max(0,Math.round(n.lastDem-(e.drew?r.kw:0))):0, cap=n?Math.round(n.lastCap):0;
         if(n&&cap<other+r.kw){e.drew=false;e.np=true;e.t=0;
@@ -2359,7 +2372,10 @@ function nextHint(){
       return '<b>Lodestone</b> lies in a sealed pocket somewhere under the hall floor, about 8 blocks down, and nobody knows where. An <b>Echo sensor</b> on the floor shows the rock around it: place it, look for a cave with a violet floor below, then pick it up (left mouse) and try further along the hall. The research <b>Deep sounding</b> doubles how far it sees.';
     if(!gotIngot)
       return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂: a Gas pump clears it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
-    return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells, 1 Frost coil and 4 Lodestone ingots on a Clockwork bench (<b>Q</b>). Three hearts need 6 cores, 6 frames, 6 cells, 3 coils and 12 ingots. The bench needs a full <b>120 kW</b> for a heart, more than Mote coils give: alongside your coils, build a <b>Steam engine</b> (90 kW from coal and water) or research <b>Gas engines</b> (110 kW from methane or hydrogen canisters).';
+    const hb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='heart');
+    if(!hb.length||hb.every(b=>forgeRoom(b)))
+      return '<b>A heart sets only in a forging room:</b> sealed, and filled with nitrogen at '+ROOM_P+' bar. Build a small room of blocks a few steps from the Forge (the Forge\'s flue bleeds pressure beside it) with a <b>Rune airlock</b> two high for a door, so no air escapes when you walk through. Inside it put the Clockwork bench, a <b>Gas monitor</b> to read the room, and an <b>Air vent</b>: feed the vent <b>nitrogen canisters</b> (<b>F</b>) until the monitor shows '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'% nitrogen. Airlocks and monitors are research (<b>T</b>) and need a pylon.';
+    return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells, 1 Frost coil and 4 Lodestone ingots on the bench in your forging room (<b>Q</b>). Three hearts need 6 cores, 6 frames, 6 cells, 3 coils and 12 ingots. The bench needs a full <b>120 kW</b> for a heart, more than Mote coils give: alongside your coils, build a <b>Steam engine</b> (90 kW from coal and water) or research <b>Gas engines</b> (110 kW from methane or hydrogen canisters). Carry the hearts to the Forge and press <b>F</b>.';
   }
   // --- optional systems, most useful first ---
   if(S.goal>=1&&!S.madeCatwalk&&p.stuffyT!==undefined) return '<b>CO₂ pools on the floor.</b> Build <b>Catwalks</b> (Tab) to walk above it: gas flows through the grating. Jump up through them; hold <b>S</b> to drop down. <b>Stone doors</b> seal rooms and open as you pass.';
@@ -2553,6 +2569,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.9.0',date:'2026-12-24',notes:[
+    "A Lodestone heart now sets only in a forging room: a sealed room filled with nitrogen at 2 bar and at least 85% nitrogen. A bench out in the hall will not make one.",
+    "The room needs a powered Gas monitor inside to read it, and the bench tells you what the monitor finds: open space, too little pressure or too little nitrogen.",
+    "Fill the room from an Air vent fed nitrogen canisters. A Rune airlock two high keeps the pressure in when you walk through; a plain door lets it out each time.",
+    "Build the room a few steps from the Great Forge: the Forge's flue bleeds pressure right beside it.",
+    "Walking through a sealed airlock no longer flashes a no-oxygen warning.",
+  ]},
   {v:'0.8.0',date:'2026-12-24',notes:[
     "The Lodestone pocket now lies in a different place under the hall in every new world, and the hint no longer says where. Move an Echo sensor along the hall floor until a cave with a violet floor shows below.",
     "Lodestone ore is too heavy to carry. It moves only on Lifts and Belts: point the Spark drill at a column of Lifts in the shaft and run a Belt from the top Lift to the Great Forge.",
@@ -3051,7 +3074,8 @@ const breathable=i=>!airProblem(i);
 const AIR_WARN={'Scorching heat':'This air is 60 °C or hotter and is burning you. Get out of the heat. Hot air rises, so try lower down.','Underwater':'You are underwater. Hold your breath and swim up.','Crushing pressure':'Crushing pressure (4 bar or more) is hurting you. Get out of here.','Oxygen too rich: toxic':'Oxygen above 1.6 bar is toxic. Hold your breath and get back to normal air.','CO₂ poisoning':'CO₂ above 0.1 bar is poisoning you, faster the more there is. It sinks: climb above it or walk away from your fires. The air by the Great Forge stays clean.','Not enough oxygen':'Not enough oxygen to breathe. You can hold your breath for about 45 seconds.'};
 function breathe(dt){
   const p=S.player, hx=Math.floor(p.x+p.w/2), hy=Math.floor(p.y+.35), i=hy*WW+hx;
-  const prob=airProblem(i), ok=!prob;
+  // inside a sealed airlock the head is in the rune seal, not in air: the dwarf simply holds the last breath for that step
+  const prob=(S.tiles[i]===AIRLOCK||S.tiles[i]===AIRLOCKO)?null:airProblem(i), ok=!prob;
   if(prob&&prob!==p.prob) toast(AIR_WARN[prob]);
   p.ok=ok; p.prob=prob;
   const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;

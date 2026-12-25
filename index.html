@@ -445,7 +445,7 @@ const TECHS = [
   {id:'smelting', n:'Bellows smelters', desc:'Smelters work 50% faster, get 6 smelts per coal and need a third less oxygen.', cost:20, packs:['survey','schematic'], req:['drafting']},
   {id:'gaspower', n:'Gas engines', desc:'Burn methane or hydrogen canisters for 110 kW. Hydrogen burns clean: it only makes water.', cost:25, packs:['survey','schematic'], req:['drafting']},
   {id:'monitors', n:'Gas monitors', desc:'Gas monitors read the air of a whole room: every gas, pressure and how much is breathable. Without them you only sense air within 2 tiles.', cost:8, packs:['survey'], req:[]},
-  {id:'airlocks', n:'Rune airlocks', desc:'Powered doors sealed by runes: the dwarf passes through, gas and water never do.', cost:10, packs:['survey'], req:[]},
+  {id:'airlocks', n:'Rune airlocks', desc:'Powered doors sealed by runes: the dwarf passes through, gas and water never do. A belt pushing into one hands its items through to the far side, so a line can run in and out of a sealed room.', cost:10, packs:['survey'], req:[]},
   {id:'sounding', n:'Deep sounding', desc:'Echo sensors reveal twice as far.', cost:12, packs:['survey'], req:[]},
   {id:'mining', n:'Deep bits', desc:'All drills mine 40% faster.', cost:30, packs:['survey','schematic'], req:['edrill','drafting']},
 ];
@@ -508,7 +508,7 @@ const GOALS = [
   {title:'Give it breath', need:{can_o2:10,can_h2:8}, unlock:'frame', text:'Unlocks Tempered frames on the Clockwork bench.',
     msg:'The Forge draws breath. Clockwork benches can now make Tempered frames (Q picks the recipe). Tempering takes 80 kW: build a Steam engine.'},
   {title:'Temper its bones', need:{frame:12}, unlock:'stormcell', text:'Unlocks Storm cells on the Clockwork bench.',
-    msg:'Its bones are set. Clockwork benches can now make Storm cells from hydrogen, but only in still air: a sealed room with a Gas monitor.'},
+    msg:'Its bones are set. Clockwork benches can now make Storm cells from hydrogen, but only in still air: a sealed room with a Gas monitor. Research Gas monitors and Rune airlocks: a belt can pass items through an airlock.'},
   {title:'Catch the storm', need:{stormcell:12}, unlock:null, text:'Next the Forge will ask for what the vents breathe out.',
     msg:'Lightning runs in the Forge. Now it wants the deep gases: methane and CO₂.'},
   {title:'Tame the vents', need:{can_gas:8,can_co2:4}, unlock:'frostcoil', text:'Unlocks Frost coils on the Clockwork bench.',
@@ -988,14 +988,49 @@ function scanRoom(e){
       if(S.tiles[j]!==AIR&&S.tiles[j]!==AIRLOCKO&&((SOL[S.tiles[j-1]]&&SOL[S.tiles[j+1]])||(SOL[S.tiles[j-WW]]&&SOL[S.tiles[j+WW]]))){const d=Math.abs(jx-sx)+Math.abs(jy-sy);if(!r.soft||d<r.soft.d)r.soft={d,dx:jx-sx,dy:jy-sy,t:S.tiles[j]};}
     }
   }
+  // an open room: every few seconds, look for the one gap that would seal it
+  if(r.open){ if(!(S.time-(e.leakT||-9)<3)){e.leakT=S.time;e.leak=findLeak(sx,sy,vis);} r.leak=e.leak; } else e.leak=null;
   e.room=r; monCells.set(e,vis);
+}
+// Would the monitor's room be sealed with these tiles blocked? A small flood: it gives up at 500 tiles or 20 tiles out.
+function sealedWithout(sx,sy,a,b){
+  const start=sy*WW+sx, q=[start], vis=new Set(q);
+  while(q.length){
+    const i=q.pop();
+    for(const j of [i-1,i+1,i-WW,i+WW]){
+      if(j===a||j===b||vis.has(j)||SOL[S.tiles[j]]) continue;
+      if(Math.abs(j%WW-sx)>20||Math.abs(((j/WW)|0)-sy)>14||vis.size>=500) return 0;
+      vis.add(j); q.push(j);
+    }
+  }
+  return vis.size;
+}
+// The single tile (or pair of neighbouring tiles) that, once blocked, leaves the monitor in a sealed room.
+function findLeak(sx,sy,vis){
+  const start=sy*WW+sx, cand=[];
+  for(const i of vis){ if(i===start||S.tiles[i]===AIRLOCKO) continue; const dx=i%WW-sx, dy=((i/WW)|0)-sy; if(Math.abs(dx)<=14&&Math.abs(dy)<=10) cand.push({i,dx,dy,d:Math.abs(dx)+Math.abs(dy)}); }
+  cand.sort((a,b)=>a.d-b.d); if(cand.length>70) cand.length=70;
+  // only a tile standing in a line of blocks is a hole in a wall: solid on both sides of it, or above and below
+  const T=i=>SOL[S.tiles[i]];
+  // of the plugs that work, the right one leaves the biggest room: a plug in the middle of the room would only wall the monitor in
+  let best=null, bn=0;
+  for(const c of cand) if((T(c.i-1)&&T(c.i+1))||(T(c.i-WW)&&T(c.i+WW))){const n=sealedWithout(sx,sy,c.i,-1);if(n>bn){bn=n;best={dx:c.dx,dy:c.dy,t:S.tiles[c.i],n:1};}}
+  if(best) return best;
+  const set=new Set(cand.map(c=>c.i));
+  for(const c of cand) for(const [o,tall] of [[WW,true],[1,false]]) if(set.has(c.i+o)&&T(c.i-o)&&T(c.i+2*o)){const n=sealedWithout(sx,sy,c.i,c.i+o);if(n>bn){bn=n;best={dx:c.dx,dy:c.dy,t:S.tiles[c.i],n:2,tall};}}
+  return best;
 }
 // A Lodestone heart sets only in a forging room: sealed, read by a powered Gas monitor, and filled with nitrogen
 // under pressure. Returns null when the bench's room qualifies, or the reason it does not.
 const ROOM_P=2, ROOM_N=.85;
 // kind 'still' (Storm cells): any sealed room a powered Gas monitor reads. kind 'forge' (hearts): that, plus the nitrogen.
 function leakClue(r){
-  if(!r||!r.open||!r.soft) return '';
+  if(!r||!r.open) return '';
+  if(r.leak){const l=r.leak, w=[l.dx?Math.abs(l.dx)+(l.dx<0?' left':' right'):'',l.dy?Math.abs(l.dy)+(l.dy<0?' up':' down'):''].filter(Boolean).join(' and '), at=(w?w+' from':'at')+' the monitor';
+    if(l.n===2) return 'The air gets out through a gap two tiles '+(l.tall?'tall':'wide')+', starting '+at+'. Fill it with blocks, Stone doors or Rune airlocks';
+    if(l.t!==AIR) return 'The air gets out through a '+TP[l.t].n.toLowerCase()+' '+at+': plants do not hold air. Dig it out and put a block there';
+    return 'The air gets out through a gap '+at+'. Put a block, a Stone door or a Rune airlock there';}
+  if(!r.soft) return '';
   const s=r.soft, w=[s.dx?Math.abs(s.dx)+(s.dx<0?' left':' right'):'',s.dy?Math.abs(s.dy)+(s.dy<0?' up':' down'):''].filter(Boolean).join(' and ');
   return 'Air passes through plants: a '+TP[s.t].n.toLowerCase()+' stands in a gap '+(w?w+' from':'at')+' the monitor. Dig it out and put a block there';
 }
@@ -1115,6 +1150,7 @@ const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))|
 const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
+const FORGE_CANS=12;
 const GEN_TANK=240, LAB_HOLD=20; // a Steam engine holds 24 coal; a Scriptorium holds 20 of each pack
 const BENCH_BUF=12, BENCH_OUT=20; // a bench holds parts for 12 crafts and 20 finished pieces
 function accept(e,item){
@@ -1162,6 +1198,7 @@ function accept(e,item){
       if(need&&(S.delivered[item]||0)<need){S.delivered[item]=(S.delivered[item]||0)+1;coreFlash=1;checkGoal();return true;}
       // Anything the Forge does not need right now is kept inside it rather than refused, so a belt never jams
       // behind surplus. E on the Forge takes the store back; a new stage uses whatever of it that stage needs.
+      if(CAN_GAS[item]&&(S.store[item]||0)>=FORGE_CANS) return false; // it keeps a dozen spare canisters of a kind and no more, so a pump left pointing at it stops
       S.store[item]=(S.store[item]||0)+1; hudDirty=true;
       if(!S.storeTold){S.storeTold=true;toast('The Great Forge is keeping surplus '+IT[item].n.toLowerCase()+' for you. Press E on the Forge to take it back.',true);}
       else if(S.store[item]===1&&storeSaid[item]!==S.goal){storeSaid[item]=S.goal;toast('The Great Forge is now keeping '+IT[item].n.toLowerCase()+' too (E on the Forge takes it back).');}
@@ -1369,7 +1406,7 @@ function tickEnt(e,dt){
     }
     case 'pump': {
       pushOut(e); e.on=false; e.np=false;
-      if(e.outN>=8){e.st='Output full (8 canisters): nothing takes them';break;}
+      if(e.outN>=8){const t=entAt(e.x+e.dir,e.y);e.st=(t&&t.type==='core')||(S.store[e.out]||0)>=FORGE_CANS?'Output full: the Great Forge already keeps '+FORGE_CANS+' of these and wants no more':'Output full (8 canisters): nothing takes them';break;}
       // oxygen and nitrogen are the air itself: the pump will not thin a room below 0.8 bar, so it cannot suffocate the hall
       // (read as the average of the open tiles around it: the pump's own tile is always the thinnest while it works)
       const near=f=>{let t=0,c=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(gasOpen(e.x+dx,e.y+dy)){t+=f((e.y+dy)*WW+e.x+dx);c++;}return c?t/c:0;};
@@ -2516,7 +2553,7 @@ function nextHint(){
   if(S.goal===6){
     const sb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='stormcell');
     if(!sb.length||sb.every(b=>forgeRoom(b,'still')))
-      return '<b>Storm cells set only in still air.</b> Wall a Clockwork bench into a small sealed room: blocks all round and overhead, with a <b>Stone door</b> to get in. Research <b>Gas monitors</b> (<b>T</b>) and put one inside, within a pylon\'s area: the bench works once the monitor reads a sealed room. Your breath slowly fouls a sealed room, so step out when the air turns stuffy.';
+      return '<b>Storm cells set only in still air.</b> Wall a Clockwork bench into a small sealed room: blocks all round and overhead, with a <b>Stone door</b> to get in. Research <b>Gas monitors</b> (<b>T</b>) and put one inside, within a pylon\'s area: the bench works once the monitor reads a sealed room, and it tells you where a leak is. '+(has('airlocks')?'A <b>Rune airlock</b> in the wall lets a belt carry the cells out: point the bench at a belt that runs into the airlock, and carry the line on from its far side to the Forge.':'Research <b>Rune airlocks</b> too: a belt pushing into one hands its load straight through, so the cells can ride out to the Forge while the room stays shut.');
     return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on the bench in your sealed room (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
   }
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
@@ -2722,6 +2759,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.12.0',date:'2026-12-25',notes:[
+    "A Gas monitor in a room that leaks now finds the hole: it says how many tiles left, right, up or down of the monitor the gap is, whether it is a missing block, a doorway two tiles tall or a plant.",
+    "The Great Forge keeps at most 12 spare canisters of each gas. A Gas pump left pointing at it now fills up and stops, so it no longer drains the hall.",
+    "Stage 7 now points you to Rune airlocks as well as Gas monitors: a belt can carry Storm cells out of the sealed room through an airlock, so you need not walk in for them.",
+    "The Rune airlocks research card says that belts pass items through an airlock.",
+  ]},
   {v:'0.11.1',date:'2026-12-25',notes:[
     "A room that will not seal because a plant stands in a gap in its wall or roof now says so: the Gas monitor and the bench tell you where the plant is.",
     "A Steam engine holds 24 coal, three times as much as before. Shift+F fills it.",

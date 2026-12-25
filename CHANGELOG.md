@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.12.0 · 25 Dec 2026
+
+- A Gas monitor in a room that leaks now finds the hole: it says how many tiles left, right, up or down of the monitor the gap is, whether it is a missing block, a doorway two tiles tall or a plant.
+- The Great Forge keeps at most 12 spare canisters of each gas. A Gas pump left pointing at it now fills up and stops, so it no longer drains the hall.
+- Stage 7 now points you to Rune airlocks as well as Gas monitors: a belt can carry Storm cells out of the sealed room through an airlock, so you need not walk in for them.
+- The Rune airlocks research card says that belts pass items through an airlock.
+
 ## v0.11.1 · 25 Dec 2026
 
 - A room that will not seal because a plant stands in a gap in its wall or roof now says so: the Gas monitor and the bench tell you where the plant is.

@@ -1,12 +1,10 @@
 {
-  "version": "0.11.1",
+  "version": "0.12.0",
   "date": "2026-12-25",
   "notes": [
-    "A room that will not seal because a plant stands in a gap in its wall or roof now says so: the Gas monitor and the bench tell you where the plant is.",
-    "A Steam engine holds 24 coal, three times as much as before. Shift+F fills it.",
-    "A Scriptorium holds 20 of each research pack, up from 10, so one visit covers any topic.",
-    "The Great Forge tells you each time it starts keeping a new kind of surplus, and a bench that is missing a part says so when the Forge is holding it.",
-    "The dwarf breathes out half as much CO₂, so a small sealed room stays safe to work in for several minutes. The stuffy-air warning now says to step outside.",
-    "A Gas pump with only a trace of its gas left says 'Almost no gas left here' rather than 'Pumping'."
+    "A Gas monitor in a room that leaks now finds the hole: it says how many tiles left, right, up or down of the monitor the gap is, whether it is a missing block, a doorway two tiles tall or a plant.",
+    "The Great Forge keeps at most 12 spare canisters of each gas. A Gas pump left pointing at it now fills up and stops, so it no longer drains the hall.",
+    "Stage 7 now points you to Rune airlocks as well as Gas monitors: a belt can carry Storm cells out of the sealed room through an airlock, so you need not walk in for them.",
+    "The Rune airlocks research card says that belts pass items through an airlock."
   ]
 }

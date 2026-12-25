@@ -473,10 +473,10 @@ const ASM = [
   {out:'cell',n:1,in:{circuit:2,gear:2,brick:2},t:5,lock:'cell'},
   {out:'survey',n:1,in:{copper_plate:1,gear:1},t:3},
   {out:'schematic',n:1,in:{circuit:1,brick:2,iron_plate:1},t:4,lock:'drafting'},
-  {out:'frame',n:1,in:{iron_plate:4,brick:2,can_o2:1},t:5,lock:'frame'},
-  {out:'stormcell',n:1,in:{circuit:2,copper_plate:2,can_h2:1},t:5,lock:'stormcell'},
-  {out:'frostcoil',n:1,in:{copper_plate:3,water:2,can_n2:1},t:5,lock:'frostcoil'},
-  {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1,lode_ingot:4},t:8,lock:'heart',kw:120,room:true}, // kw: this recipe's own draw, and it will not run on less
+  {out:'frame',n:1,in:{iron_plate:4,brick:2,can_o2:1},t:5,lock:'frame',kw:80},
+  {out:'stormcell',n:1,in:{circuit:2,copper_plate:2,can_h2:1},t:5,lock:'stormcell',room:'still'},
+  {out:'frostcoil',n:1,in:{copper_plate:3,water:2,can_n2:1,lode_ingot:1},t:5,lock:'frostcoil'},
+  {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1,lode_ingot:4},t:8,lock:'heart',kw:120,room:'forge'}, // kw: this recipe's own draw, and it will not run on less
 ];
 const GOALS = [
   {title:'Kindle the Great Forge', need:{iron_plate:25,copper_plate:25}, unlock:'assembler', text:'Unlocks the Clockwork bench.'},
@@ -487,13 +487,13 @@ const GOALS = [
   {title:'Teach it letters', need:{survey:20,schematic:10}, unlock:null, text:'Rune schematics need the research Runic drafting.',
     msg:'The Forge can read. Now it wants to breathe: bottle oxygen and hydrogen for it.'},
   {title:'Give it breath', need:{can_o2:10,can_h2:8}, unlock:'frame', text:'Unlocks Tempered frames on the Clockwork bench.',
-    msg:'The Forge draws breath. Clockwork benches can now make Tempered frames (Q picks the recipe).'},
+    msg:'The Forge draws breath. Clockwork benches can now make Tempered frames (Q picks the recipe). Tempering takes 80 kW: build a Steam engine.'},
   {title:'Temper its bones', need:{frame:12}, unlock:'stormcell', text:'Unlocks Storm cells on the Clockwork bench.',
-    msg:'Its bones are set. Clockwork benches can now make Storm cells from hydrogen.'},
+    msg:'Its bones are set. Clockwork benches can now make Storm cells from hydrogen, but only in still air: a sealed room with a Gas monitor.'},
   {title:'Catch the storm', need:{stormcell:12}, unlock:null, text:'Next the Forge will ask for what the vents breathe out.',
     msg:'Lightning runs in the Forge. Now it wants the deep gases: methane and CO₂.'},
   {title:'Tame the vents', need:{can_gas:8,can_co2:4}, unlock:'frostcoil', text:'Unlocks Frost coils on the Clockwork bench.',
-    msg:'The vents are tamed. Clockwork benches can now make Frost coils from water and nitrogen.'},
+    msg:'The vents are tamed. Clockwork benches can now make Frost coils from water, nitrogen and Lodestone, which lies hidden under the hall.'},
   {title:'Cool its heart', need:{frostcoil:10}, unlock:'heart', text:'Unlocks the Lodestone heart on the Clockwork bench.',
     msg:'The Forge runs cool. One work is left: Clockwork benches can now build Lodestone hearts.'},
   {title:'Wake the Lodestone Heart', need:{heart:3}, unlock:null, text:'Finishes the Lodeforge.'},
@@ -971,10 +971,13 @@ function scanRoom(e){
 // A Lodestone heart sets only in a forging room: sealed, read by a powered Gas monitor, and filled with nitrogen
 // under pressure. Returns null when the bench's room qualifies, or the reason it does not.
 const ROOM_P=2, ROOM_N=.85;
-function forgeRoom(b){
+// kind 'still' (Storm cells): any sealed room a powered Gas monitor reads. kind 'forge' (hearts): that, plus the nitrogen.
+function forgeRoom(b,kind='forge'){
+  const what=kind==='forge'?'A heart':'A Storm cell';
   let r=null; for(const [m,cells] of monCells) if(cells.has(b.y*WW+b.x)&&m.room){r=m.room;break;}
-  if(!r) return 'A heart sets only in a sealed forging room. Wall this bench in and put a powered Gas monitor in the room with it';
-  if(r.open) return 'The Gas monitor reads open space: the room leaks. Close every gap with blocks and a Rune airlock';
+  if(!r) return what+(kind==='forge'?' sets only in a sealed forging room':' sets only in still air: a sealed room')+'. Wall this bench in and put a powered Gas monitor in the room with it';
+  if(r.open) return 'The Gas monitor reads open space: the room leaks. Close every gap with blocks and a '+(kind==='forge'?'Rune airlock':'Stone door or Rune airlock');
+  if(kind!=='forge') return null;
   const gas=r.o+r.n+r.c+r.m+r.h+r.s, P=r.P/Math.max(1,r.tn), n=gas>0?r.n/gas:0;
   if(P<ROOM_P||n<ROOM_N) return 'The forging room is at '+P.toFixed(2)+' bar and '+Math.round(n*100)+'% nitrogen: a heart needs '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'%. Release nitrogen canisters from an Air vent in the room';
   return null;
@@ -1240,7 +1243,7 @@ function tickEnt(e,dt){
       if(e.outN>0&&e.out!==r.out){e.st='Output full';break;}
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase();e.t=0;break;}
-      if(r.room){const why=forgeRoom(e);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
+      if(r.room){const why=forgeRoom(e,r.room);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
       if(r.kw){ // a recipe with its own draw waits, drawing nothing, until the network can spare all of it
         const n=netOf(e), other=n?Math.max(0,Math.round(n.lastDem-(e.drew?r.kw:0))):0, cap=n?Math.round(n.lastCap):0;
         if(n&&cap<other+r.kw){e.drew=false;e.np=true;e.t=0;
@@ -2326,6 +2329,16 @@ function lodeFound(){
   if(lodeFor!==S.tiles){lodeFor=S.tiles;lodeIdx=[];for(let i=0;i<S.tiles.length;i++)if(S.tiles[i]===LODE)lodeIdx.push(i);}
   return lodeIdx.some(i=>S.seen[i]||S.seen[i-WW]||S.seen[i-2*WW]||S.seen[i-3*WW]);
 }
+// the Lodestone steps (find the pocket, bring the ore up), or null once ingots are coming
+function lodeHint(){
+  const ents=[...S.ents.values()];
+  const gotIngot=have('lode_ingot')||S.store.lode_ingot>0||ents.some(e=>e.type==='assembler'&&(e.buf.lode_ingot||0)>0)||(ents.some(e=>e.type==='edrill'&&(tileAt(e.x,e.y+1)===LODE||e.spent))&&ents.some(e=>e.type==='lift'));
+  if(!gotIngot&&!lodeFound())
+    return '<b>Lodestone</b> lies in a sealed pocket somewhere under the hall floor, about 8 blocks down, and nobody knows where. An <b>Echo sensor</b> on the floor shows the rock around it: place it, look for a cave with a violet floor below, then pick it up (left mouse) and try further along the hall. The research <b>Deep sounding</b> doubles how far it sees.';
+  if(!gotIngot)
+    return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂: a Gas pump clears it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
+  return null;
+}
 function nextHint(){
   const types=new Set([...S.ents.values()].map(e=>e.type));
   const p=S.player;
@@ -2366,16 +2379,18 @@ function nextHint(){
     if(!types.has('still')) return '<b>Hydrogen:</b> craft a <b>Galvanic still</b> and stand it in the pool east of the copper, inside a pylon\'s area. It needs 40 kW.';
     return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
   }
-  if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself.';
-  if(S.goal===6) return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on a Clockwork bench (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
+  if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. Tempering needs a full <b>80 kW</b> at the bench, more than three Mote coils give: craft a <b>Steam engine</b> (Tab), put it inside a pylon\'s area, and load coal (<b>Shift+F</b>) and water casks (<b>F</b>). A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself.';
+  if(S.goal===6){
+    const sb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='stormcell');
+    if(!sb.length||sb.every(b=>forgeRoom(b,'still')))
+      return '<b>Storm cells set only in still air.</b> Wall a Clockwork bench into a small sealed room: blocks all round and overhead, with a <b>Stone door</b> to get in. Research <b>Gas monitors</b> (<b>T</b>) and put one inside, within a pylon\'s area: the bench works once the monitor reads a sealed room. Your breath slowly fouls a sealed room, so step out when the air turns stuffy.';
+    return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on the bench in your sealed room (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
+  }
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
-  if(S.goal===8) return '<b>Frost coils</b> take 3 copper plates, 2 water casks and 1 nitrogen canister on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end.';
+  if(S.goal===8){const lh=lodeHint();if(lh)return lh;
+    return '<b>Frost coils</b> take 3 copper plates, 2 water casks, 1 nitrogen canister and 1 Lodestone ingot on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end. <b>E</b> on the Forge takes the ingots it has smelted.';}
   if(S.goal===9){
-    const gotIngot=have('lode_ingot')||S.store.lode_ingot>0||[...S.ents.values()].some(e=>e.type==='assembler'&&(e.buf.lode_ingot||0)>0);
-    if(!gotIngot&&!lodeFound())
-      return '<b>Lodestone</b> lies in a sealed pocket somewhere under the hall floor, about 8 blocks down, and nobody knows where. An <b>Echo sensor</b> on the floor shows the rock around it: place it, look for a cave with a violet floor below, then pick it up (left mouse) and try further along the hall. The research <b>Deep sounding</b> doubles how far it sees.';
-    if(!gotIngot)
-      return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂: a Gas pump clears it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
+    {const lh=lodeHint();if(lh)return lh;}
     const hb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='heart');
     if(!hb.length||hb.every(b=>forgeRoom(b)))
       return '<b>A heart sets only in a forging room:</b> sealed, and filled with nitrogen at '+ROOM_P+' bar. Build a small room of blocks a few steps from the Forge (the Forge\'s flue bleeds pressure beside it) with a <b>Rune airlock</b> two high for a door, so no air escapes when you walk through. Inside it put the Clockwork bench, a <b>Gas monitor</b> to read the room, and an <b>Air vent</b>: feed the vent <b>nitrogen canisters</b> (<b>F</b>) until the monitor shows '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'% nitrogen. Your own breath slowly fouls a sealed room: build it roomy and step out when the air turns stuffy. Airlocks and monitors are research (<b>T</b>) and need a pylon.';
@@ -2573,6 +2588,14 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.10.0',date:'2026-12-25',notes:[
+    "The new machines now arrive one stage at a time, not all in stage 10.",
+    "Stage 6: Tempered frames need a full 80 kW at the bench, more than three Mote coils give. This is where the Steam engine comes in.",
+    "Stage 7: Storm cells set only in still air. The bench must stand in a sealed room read by a Gas monitor; a Stone door is enough to get in.",
+    "Stage 9: Frost coils now take 1 Lodestone ingot each, so finding the pocket, the Spark drill, the Lifts and the Belt to the Forge all happen here.",
+    "Stage 10 keeps what is new to it: the forging room under nitrogen with a Rune airlock and Air vent, and 120 kW for a heart.",
+    "Stage messages and hints for stages 6, 7, 9 and 10 are rewritten to match.",
+  ]},
   {v:'0.9.1',date:'2026-12-25',notes:[
     "The dwarf's breathing uses a third as much air. A small sealed room now stays workable for about two and a half minutes before it turns stuffy; before, it turned poisonous in half a minute.",
     "The Great Forge draws nitrogen up from the deep when the hall's air has been thinned, by bottling nitrogen or by opening and pumping out a dead pocket. The hall settles back to about 1 bar over a few minutes.",

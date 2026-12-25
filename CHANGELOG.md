@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.10.0 · 25 Dec 2026
+
+- The new machines now arrive one stage at a time, not all in stage 10.
+- Stage 6: Tempered frames need a full 80 kW at the bench, more than three Mote coils give. This is where the Steam engine comes in.
+- Stage 7: Storm cells set only in still air. The bench must stand in a sealed room read by a Gas monitor; a Stone door is enough to get in.
+- Stage 9: Frost coils now take 1 Lodestone ingot each, so finding the pocket, the Spark drill, the Lifts and the Belt to the Forge all happen here.
+- Stage 10 keeps what is new to it: the forging room under nitrogen with a Rune airlock and Air vent, and 120 kW for a heart.
+- Stage messages and hints for stages 6, 7, 9 and 10 are rewritten to match.
+
 ## v0.9.1 · 25 Dec 2026
 
 - The dwarf's breathing uses a third as much air. A small sealed room now stays workable for about two and a half minutes before it turns stuffy; before, it turned poisonous in half a minute.

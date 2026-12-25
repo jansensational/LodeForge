@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.11.1 · 25 Dec 2026
+
+- A room that will not seal because a plant stands in a gap in its wall or roof now says so: the Gas monitor and the bench tell you where the plant is.
+- A Steam engine holds 24 coal, three times as much as before. Shift+F fills it.
+- A Scriptorium holds 20 of each research pack, up from 10, so one visit covers any topic.
+- The Great Forge tells you each time it starts keeping a new kind of surplus, and a bench that is missing a part says so when the Forge is holding it.
+- The dwarf breathes out half as much CO₂, so a small sealed room stays safe to work in for several minutes. The stuffy-air warning now says to step outside.
+- A Gas pump with only a trace of its gas left says 'Almost no gas left here' rather than 'Pumping'.
+
 ## v0.11.0 · 25 Dec 2026
 
 - New: a title screen when the game opens, with Continue or Begin, New world and a sound switch. The world stands still behind it until you start.

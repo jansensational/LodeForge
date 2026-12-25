@@ -983,6 +983,9 @@ function scanRoom(e){
       const jx=j%WW, jy=(j/WW)|0;
       if(Math.abs(jx-sx)>MON_RX||Math.abs(jy-sy)>MON_RY||vis.size>=MON_MAX){r.open=true;continue;}
       vis.add(j); q.push(j);
+      // air slips through plants: remember the nearest one, as the likeliest hole in a room that will not seal
+      // (only one standing in a line of blocks counts: solid on both sides of it, or above and below)
+      if(S.tiles[j]!==AIR&&S.tiles[j]!==AIRLOCKO&&((SOL[S.tiles[j-1]]&&SOL[S.tiles[j+1]])||(SOL[S.tiles[j-WW]]&&SOL[S.tiles[j+WW]]))){const d=Math.abs(jx-sx)+Math.abs(jy-sy);if(!r.soft||d<r.soft.d)r.soft={d,dx:jx-sx,dy:jy-sy,t:S.tiles[j]};}
     }
   }
   e.room=r; monCells.set(e,vis);
@@ -991,11 +994,16 @@ function scanRoom(e){
 // under pressure. Returns null when the bench's room qualifies, or the reason it does not.
 const ROOM_P=2, ROOM_N=.85;
 // kind 'still' (Storm cells): any sealed room a powered Gas monitor reads. kind 'forge' (hearts): that, plus the nitrogen.
+function leakClue(r){
+  if(!r||!r.open||!r.soft) return '';
+  const s=r.soft, w=[s.dx?Math.abs(s.dx)+(s.dx<0?' left':' right'):'',s.dy?Math.abs(s.dy)+(s.dy<0?' up':' down'):''].filter(Boolean).join(' and ');
+  return 'Air passes through plants: a '+TP[s.t].n.toLowerCase()+' stands in a gap '+(w?w+' from':'at')+' the monitor. Dig it out and put a block there';
+}
 function forgeRoom(b,kind='forge'){
   const what=kind==='forge'?'A heart':'A Storm cell';
   let r=null; for(const [m,cells] of monCells) if(cells.has(b.y*WW+b.x)&&m.room){r=m.room;break;}
   if(!r) return what+(kind==='forge'?' sets only in a sealed forging room':' sets only in still air: a sealed room')+'. Wall this bench in and put a powered Gas monitor in the room with it';
-  if(r.open) return 'The Gas monitor reads open space: the room leaks. Close every gap with blocks and a '+(kind==='forge'?'Rune airlock':'Stone door or Rune airlock');
+  if(r.open) return 'The Gas monitor reads open space: the room leaks. Close every gap with blocks and a '+(kind==='forge'?'Rune airlock':'Stone door or Rune airlock')+(leakClue(r)?'. '+leakClue(r):'');
   if(kind!=='forge') return null;
   const gas=r.o+r.n+r.c+r.m+r.h+r.s, P=r.P/Math.max(1,r.tn), n=gas>0?r.n/gas:0;
   if(P<ROOM_P||n<ROOM_N) return 'The forging room is at '+P.toFixed(2)+' bar and '+Math.round(n*100)+'% nitrogen: a heart needs '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'%. Release nitrogen canisters from an Air vent in the room';
@@ -1107,6 +1115,7 @@ const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))|
 const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
+const GEN_TANK=240, LAB_HOLD=20; // a Steam engine holds 24 coal; a Scriptorium holds 20 of each pack
 const BENCH_BUF=12, BENCH_OUT=20; // a bench holds parts for 12 crafts and 20 finished pieces
 function accept(e,item){
   switch(e.type){
@@ -1117,7 +1126,7 @@ function accept(e,item){
     }
     case 'drill': if(item==='coal'&&e.fuel+DRILL_PER<=DRILL_TANK){e.fuel+=DRILL_PER;return true;} return false;
     case 'generator':
-      if(item==='coal'&&e.fuel<80){e.fuel+=10;return true;}
+      if(item==='coal'&&e.fuel<GEN_TANK){e.fuel+=10;return true;}
       if(item==='water'&&(e.water||0)<STEAM_TANK){e.water=(e.water||0)+1;return true;} return false;
     case 'gasgen':
       if((item==='can_gas'||item==='can_h2')&&e.fuel<100){e.fuel+=20;e.fuelK=item==='can_h2'?'h':'m';return true;} return false;
@@ -1125,7 +1134,7 @@ function accept(e,item){
     case 'planter': if(item==='water'&&e.water<5){e.water+=1;return true;} return false;
     case 'airvent': if((CAN_GAS[item]||item==='water')&&e.q.length<6){e.q.push(item);return true;} return false;
     case 'lab':
-      if((item==='survey'||item==='schematic')&&(e.packs[item]||0)<10){e.packs[item]=(e.packs[item]||0)+1;return true;}
+      if((item==='survey'||item==='schematic')&&(e.packs[item]||0)<LAB_HOLD){e.packs[item]=(e.packs[item]||0)+1;return true;}
       return false;
     case 'furnace':
       if(item===HEAVY) return false; // a Smelter is not hot enough: Lodestone goes to the Great Forge
@@ -1155,6 +1164,7 @@ function accept(e,item){
       // behind surplus. E on the Forge takes the store back; a new stage uses whatever of it that stage needs.
       S.store[item]=(S.store[item]||0)+1; hudDirty=true;
       if(!S.storeTold){S.storeTold=true;toast('The Great Forge is keeping surplus '+IT[item].n.toLowerCase()+' for you. Press E on the Forge to take it back.',true);}
+      else if(S.store[item]===1&&storeSaid[item]!==S.goal){storeSaid[item]=S.goal;toast('The Great Forge is now keeping '+IT[item].n.toLowerCase()+' too (E on the Forge takes it back).');}
       return true;
     }
   }
@@ -1166,7 +1176,7 @@ function accept(e,item){
 // A powered Rune airlock hands items straight through: a belt or machine pushing into it feeds whatever stands on its far side,
 // so a line can run into and out of a sealed room without letting any air through.
 function throughLock(lock,dir){return lock.on?entAt(lock.x+dir,lock.y):null;}
-let jamT=-99, passT=-999;
+let jamT=-99, passT=-999; const storeSaid={};
 const machineName=t=>t.type==='core'?'Great Forge':(IT[t.type]?IT[t.type].n:t.type);
 function canEver(t,item){
   switch(t.type){
@@ -1289,7 +1299,7 @@ function tickEnt(e,dt){
       if(e.outN>=BENCH_OUT){e.st='Output full';break;}
       if(e.outN>0&&e.out!==r.out){e.st='Output full';break;}
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
-      if(miss){e.st='Needs '+IT[miss].n.toLowerCase();e.t=0;break;}
+      if(miss){e.st='Needs '+IT[miss].n.toLowerCase()+(S.store[miss]>0?': the Great Forge is keeping '+S.store[miss]+' (E on the Forge takes them)':'');e.t=0;break;}
       if(r.room){const why=forgeRoom(e,r.room);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
       if(r.kw){ // a recipe with its own draw waits, drawing nothing, until the network can spare all of it
         const n=netOf(e), other=n?Math.max(0,Math.round(n.lastDem-(e.drew?r.kw:0))):0, cap=n?Math.round(n.lastCap):0;
@@ -1370,7 +1380,7 @@ function tickEnt(e,dt){
       const rate=drawPower(e); if(!rate) break;
       const want=(e.f==='w'?.3:1)*dt*rate, got=takeGas(e.x,e.y,e.f,want,1);
       e.acc+=got; e.on=got>0; if(got>0) e.lastT=S.time;
-      e.st=got>0?'Pumping '+GAS_N[e.f].toLowerCase():'No '+GAS_N[e.f].toLowerCase()+' nearby';
+      e.st=got>want*.05?'Pumping '+GAS_N[e.f].toLowerCase():got>0?'Almost no '+GAS_N[e.f].toLowerCase()+' left here':'No '+GAS_N[e.f].toLowerCase()+' nearby';
       const unit=e.f==='w'?1:CAN_KG;
       if(e.acc>=unit){e.acc-=unit;e.out=e.f==='w'?'water':GAS_CAN[e.f];e.outN++;}
       break;
@@ -1430,7 +1440,7 @@ function tickEnt(e,dt){
     case 'monitor': {
       e.np=false; const rate=drawPower(e); e.on=rate>0;
       if(!e.on){e.room=null;break;}
-      e.st=e.room?(e.room.open?'Reading '+e.room.cnt+'+ tiles · the space runs beyond its range':'Reading a sealed room of '+e.room.cnt+' tiles'):'Starting up';
+      e.st=e.room?(e.room.open?'Reading '+e.room.cnt+'+ tiles · the space runs beyond its range'+(leakClue(e.room)?'. '+leakClue(e.room):''):'Reading a sealed room of '+e.room.cnt+' tiles'):'Starting up';
       break;
     }
     case 'sensor': {
@@ -2712,6 +2722,14 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.11.1',date:'2026-12-25',notes:[
+    "A room that will not seal because a plant stands in a gap in its wall or roof now says so: the Gas monitor and the bench tell you where the plant is.",
+    "A Steam engine holds 24 coal, three times as much as before. Shift+F fills it.",
+    "A Scriptorium holds 20 of each research pack, up from 10, so one visit covers any topic.",
+    "The Great Forge tells you each time it starts keeping a new kind of surplus, and a bench that is missing a part says so when the Forge is holding it.",
+    "The dwarf breathes out half as much CO₂, so a small sealed room stays safe to work in for several minutes. The stuffy-air warning now says to step outside.",
+    "A Gas pump with only a trace of its gas left says 'Almost no gas left here' rather than 'Pumping'.",
+  ]},
   {v:'0.11.0',date:'2026-12-25',notes:[
     "New: a title screen when the game opens, with Continue or Begin, New world and a sound switch. The world stands still behind it until you start.",
     "New: sound. Digging, placing, crafting, loading, deliveries, research, stage fanfares, blasts and air warnings all have sounds. M or the Pack's Sound button turns them off.",
@@ -3270,7 +3288,7 @@ function airProblem(i){
 }
 const breathable=i=>!airProblem(i);
 const AIR_WARN={'Scorching heat':'This air is 60 °C or hotter and is burning you. Get out of the heat. Hot air rises, so try lower down.','Underwater':'You are underwater. Hold your breath and swim up.','Crushing pressure':'Crushing pressure (4 bar or more) is hurting you. Get out of here.','Oxygen too rich: toxic':'Oxygen above 1.6 bar is toxic. Hold your breath and get back to normal air.','CO₂ poisoning':'CO₂ above 0.1 bar is poisoning you, faster the more there is. It sinks: climb above it or walk away from your fires. The air by the Great Forge stays clean.','Not enough oxygen':'Not enough oxygen to breathe. You can hold your breath for about 45 seconds.'};
-const BREATH=.004; // kg of oxygen a second the dwarf turns into CO2: slow enough to work a few minutes in a small sealed room
+const BREATH=.002; // kg of oxygen a second the dwarf turns into CO2: slow enough to work a few minutes in a small sealed room
 function breathe(dt){
   const p=S.player, hx=Math.floor(p.x+p.w/2), hy=Math.floor(p.y+.35), i=hy*WW+hx;
   // inside a sealed airlock the head is in the rune seal, not in air: the dwarf simply holds the last breath for that step
@@ -3278,7 +3296,7 @@ function breathe(dt){
   if(prob&&prob!==p.prob){toast(AIR_WARN[prob]);sfx('warn');}
   p.ok=ok; p.prob=prob;
   const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;
-  if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar.');}
+  if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar. In a sealed room, step outside: machines keep working without you.');}
   p.stuffy=stuffy;
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
   if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+20)/20;

@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.8.0 · 24 Dec 2026
+
+- The Lodestone pocket now lies in a different place under the hall in every new world, and the hint no longer says where. Move an Echo sensor along the hall floor until a cave with a violet floor shows below.
+- Lodestone ore is too heavy to carry. It moves only on Lifts and Belts: point the Spark drill at a column of Lifts in the shaft and run a Belt from the top Lift to the Great Forge.
+- The Great Forge smelts Lodestone now, not the Smelter. Ore that reaches it comes back as ingots: press E on the Forge to take them.
+- Stage 10 hints walk through it in three steps: find the pocket, bring the ore up, then build the hearts.
+- Worlds that already have a pocket keep it where it is. Any Lodestone ore already in your pack can be handed to the Forge with F.
+
 ## v0.7.1 · 24 Dec 2026
 
 - A bench that cannot get the 120 kW a Lodestone heart needs now says how much the network can spare and how much is in use, and tells you to pick up machines you no longer need when an engine is already there.

@@ -342,7 +342,7 @@ const DESC = {
   stone:'Building block. A Smelter turns it into brick.',
   coal:'Fuel for Burner drills, Smelters and Steam engines. F on the machine loads 5; Shift+F fills its tank. A belt can carry it in too.',
   copper_ore:'A Smelter turns it into copper plate.', iron_ore:'A Smelter turns it into iron plate.',
-  lode_ore:'Drilled from the Lodestone vein under the hall. A Smelter turns it into Lodestone ingots.', lode_ingot:'The core of a Lodestone heart: each heart takes four.',
+  lode_ore:'Drilled from the Lodestone vein under the hall. Too heavy to carry: a Lift and Belts take it to the Great Forge, which smelts it into ingots.', lode_ingot:'The core of a Lodestone heart: each heart takes four.',
   wood:'Stalkwood from cave mushrooms. Places as planks, and is used in crafting.',
   brick:'Building block and crafting material.',
   iron_plate:'Crafting material.', copper_plate:'Crafting material.', gear:'Crafting material.', circuit:'Crafting material.',
@@ -607,7 +607,7 @@ function genWorld(seed){
   const ents=new Map();
   const core={type:'core',x:SX,y:FY-1,dir:1};
   ents.set(core.y*WW+core.x,core);
-  placeLode({tiles,ore,go,gc,gm,gh,gn,gs,wa,ic,ents,core});
+  placeLode({seed,tiles,ore,go,gc,gm,gh,gn,gs,wa,ic,ents,core});
   return {
     v:2, seed, tiles, ore, go, gc, gm, gh, gn, gs, wa, ic, tk, seen, vents, ents, time:0, core:{x:SX,y:FY-1},
     player:{x:SX+2.15,y:FY-1.75,vx:0,vy:0,w:.7,h:1.7,face:1,ground:false,breath:1,hp:1},
@@ -617,10 +617,11 @@ function genWorld(seed){
     research:{active:null,prog:{}},
   };
 }
-// The Lodestone pocket: a sealed cave of dead air about 8 blocks under the coal seam west of the Forge, floored with
+// The Lodestone pocket: a sealed cave of dead air about 8 blocks under the hall floor, floored with
 // Lodestone vein. Built into new worlds, and added to older saves that have none.
 function placeLode(W){
-  const cx=W.core.x, fy=W.core.y+1, I=(x,y)=>y*WW+x;
+  // where along the hall it lies differs from world to world, so it has to be found
+  const cx=W.core.x+19-32+Math.floor(hash(W.seed|0,3,909)*51), fy=W.core.y+1, I=(x,y)=>y*WW+x;
   for(let y=fy+4;y<=fy+10;y++)for(let x=cx-19;x<=cx-7;x++){
     const i=I(x,y); if(W.ents.has(i)||W.tiles[i]===BEDROCK) continue;
     const air=y>=fy+5&&y<=fy+7&&x>=cx-18&&x<=cx-8, lode=y===fy+8&&x>=cx-17&&x<=cx-9;
@@ -1070,6 +1071,8 @@ const DRILL_PER=5, DRILL_TANK=100, SMELT_TANK=80, SCOOP=5;
 const digs=t=>TP[t].ore||t===STONE; // what a drill can work: ore, or plain stone at half speed
 const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))||(!!e.spent&&tileAt(e.x,e.y+1)===STONE));
 const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
+let lodeTold=false;
+const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
 function accept(e,item){
   switch(e.type){
     case 'belt': case 'lift': {
@@ -1090,6 +1093,7 @@ function accept(e,item){
       if((item==='survey'||item==='schematic')&&(e.packs[item]||0)<10){e.packs[item]=(e.packs[item]||0)+1;return true;}
       return false;
     case 'furnace':
+      if(item===HEAVY) return false; // a Smelter is not hot enough: Lodestone goes to the Great Forge
       if(item==='coal'&&e.fuel+(has('smelting')?6:4)<=SMELT_TANK){e.fuel+=has('smelting')?6:4;return true;}
       // once something else is waiting, the current batch takes no more: it finishes and the two kinds take turns
       if(SMELT[item]&&(e.inN===0||(e.in===item&&!(e.qN>0)))&&e.inN<20){e.in=item;e.inN++;return true;}
@@ -1106,6 +1110,10 @@ function accept(e,item){
       if(tot>=400) return false; e.inv[item]=(e.inv[item]||0)+1; return true;
     }
     case 'core': {
+      // only the Great Forge burns hot enough for Lodestone: ore that reaches it comes back as ingots (E takes them)
+      if(item==='lode_ore'){S.store.lode_ingot=(S.store.lode_ingot||0)+1;hudDirty=true;coreFlash=1;
+        if(!lodeTold){lodeTold=true;toast('The Great Forge is smelting your Lodestone. Press E on the Forge to take the ingots.',true);}
+        return true;}
       const g=GOALS[S.goal], need=g&&g.need[item];
       if(need&&(S.delivered[item]||0)<need){S.delivered[item]=(S.delivered[item]||0)+1;coreFlash=1;checkGoal();return true;}
       // Anything the Forge does not need right now is kept inside it rather than refused, so a belt never jams
@@ -1474,7 +1482,7 @@ function removeEnt(e){
   S.ents.delete(e.y*WW+e.x); netDirty=true;
   if(e.type==='airlock') S.tiles[e.y*WW+e.x]=AIR;
   addInv(e.type,1);
-  for(const k in c) addInv(k,c[k]);
+  for(const k in c){if(k===HEAVY){toast('The Lodestone ore it held was too heavy to carry and is left in the rubble.');continue;}addInv(k,c[k]);}
   burst(e.x,e.y,STONE);
 }
 function tryPlace(tx,ty){
@@ -1499,12 +1507,13 @@ function tryPlace(tx,ty){
 function collect(e){
   let got={};
   const g=(id,n)=>{if(id&&n>0){got[id]=(got[id]||0)+n;addInv(id,n);}};
-  if(e.type==='chest'){for(const k in e.inv)g(k,e.inv[k]);e.inv={};}
-  else if(e.items){for(const it of e.items)g(it.item,1);e.items=[];}
+  let heavy=false;
+  if(e.type==='chest'){const keep={};for(const k in e.inv){if(k===HEAVY){keep[k]=e.inv[k];heavy=true;}else g(k,e.inv[k]);}e.inv=keep;}
+  else if(e.items){heavy=e.items.some(it=>it.item===HEAVY);for(const it of e.items)if(it.item!==HEAVY)g(it.item,1);e.items=e.items.filter(it=>it.item===HEAVY);}
   else if(e.packs){for(const k in e.packs)g(k,e.packs[k]);e.packs={};}
-  else if(e.outN){g(e.out,e.outN);e.outN=0;}
+  else if(e.outN){if(e.out===HEAVY)heavy=true;else{g(e.out,e.outN);e.outN=0;}}
   const s=Object.entries(got).map(([k,n])=>'+'+n+' '+IT[k].n.toLowerCase()).join(', ');
-  toast(s||'Nothing to take');
+  toast(heavy?(s?s+'. ':'')+'Lodestone ore is too heavy to carry: send it up a Lift and along a Belt to the Great Forge.':s||'Nothing to take');
 }
 function insert(e,fill){
   if(e.type==='core'){
@@ -1514,6 +1523,7 @@ function insert(e,fill){
       const n=Math.min(have(k),g.need[k]-(S.delivered[k]||0));
       if(n>0){takeInv(k,n);S.delivered[k]=(S.delivered[k]||0)+n;total+=n;}
     }
+    if(have(HEAVY)){const n=have(HEAVY);takeInv(HEAVY,n);for(let k=0;k<n;k++)accept(e,HEAVY);total+=n;}
     if(total){coreFlash=1;toast('Delivered '+total+' items to the Forge');checkGoal();}
     else toast('You carry nothing the Forge needs right now');
     return;
@@ -1529,7 +1539,7 @@ function insert(e,fill){
     if(!n){toast(have('coal')?'Its coal tank is already full':'You carry no coal');return;}
   } else n=sel?tryId(sel):0;
   if(!n){
-    const cands=e.type==='furnace'?['coal','iron_ore','copper_ore','lode_ore','stone']:e.type==='drill'?['coal']:e.type==='generator'?['coal','water']:e.type==='assembler'?Object.keys(ASM[e.r].in):e.type==='lab'?['survey','schematic']
+    const cands=e.type==='furnace'?['coal','iron_ore','copper_ore','stone']:e.type==='drill'?['coal']:e.type==='generator'?['coal','water']:e.type==='assembler'?Object.keys(ASM[e.r].in):e.type==='lab'?['survey','schematic']
       :e.type==='gasgen'?['can_gas','can_h2']:(e.type==='still'||e.type==='planter')?['water']:e.type==='airvent'?['can_o2','can_n2','water','can_co2','can_gas','can_h2']:[];
     if(sel&&cands.includes(sel)&&have(sel)){toast('It has no room for more '+IT[sel].n.toLowerCase()+' right now');return;}
     for(const c of cands){const k=tryId(c);if(k){n=k;used=c;break;}}
@@ -2293,6 +2303,12 @@ function buildHotbar(){
     rot.innerHTML=`${it.n} ${it.ent==='belt'||it.ent==='lift'?'moves items':'outputs'} <b>${d}</b> · R to rotate`;
   } else rot.textContent=it?it.n:'';
 }
+// has the dwarf seen the Lodestone pocket yet: any of its vein, or the cave just above it
+let lodeIdx=null, lodeFor=null;
+function lodeFound(){
+  if(lodeFor!==S.tiles){lodeFor=S.tiles;lodeIdx=[];for(let i=0;i<S.tiles.length;i++)if(S.tiles[i]===LODE)lodeIdx.push(i);}
+  return lodeIdx.some(i=>S.seen[i]||S.seen[i-WW]||S.seen[i-2*WW]||S.seen[i-3*WW]);
+}
 function nextHint(){
   const types=new Set([...S.ents.values()].map(e=>e.type));
   const p=S.player;
@@ -2338,8 +2354,11 @@ function nextHint(){
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
   if(S.goal===8) return '<b>Frost coils</b> take 3 copper plates, 2 water casks and 1 nitrogen canister on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end.';
   if(S.goal===9){
-    if(!(have('lode_ore')||have('lode_ingot')||[...S.ents.values()].some(e=>e.type==='assembler'&&(e.buf.lode_ingot||0)>0)))
-      return '<b>Lodestone</b> lies in a sealed pocket about 8 blocks under the <b>coal seam</b> west of the Forge: an <b>Echo sensor</b> on the hall floor there shows it. Dig a shaft down beside the seam. Only a drill bites Lodestone, and the pocket holds dead air, so a Burner drill smothers and you cannot breathe: research <b>Spark drills</b> and run a pylon down the shaft, and pump the CO₂ out with a Gas pump before you stay long. A Smelter turns the ore into ingots.';
+    const gotIngot=have('lode_ingot')||S.store.lode_ingot>0||[...S.ents.values()].some(e=>e.type==='assembler'&&(e.buf.lode_ingot||0)>0);
+    if(!gotIngot&&!lodeFound())
+      return '<b>Lodestone</b> lies in a sealed pocket somewhere under the hall floor, about 8 blocks down, and nobody knows where. An <b>Echo sensor</b> on the floor shows the rock around it: place it, look for a cave with a violet floor below, then pick it up (left mouse) and try further along the hall. The research <b>Deep sounding</b> doubles how far it sees.';
+    if(!gotIngot)
+      return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂: a Gas pump clears it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
     return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells, 1 Frost coil and 4 Lodestone ingots on a Clockwork bench (<b>Q</b>). Three hearts need 6 cores, 6 frames, 6 cells, 3 coils and 12 ingots. The bench needs a full <b>120 kW</b> for a heart, more than Mote coils give: alongside your coils, build a <b>Steam engine</b> (90 kW from coal and water) or research <b>Gas engines</b> (110 kW from methane or hydrogen canisters).';
   }
   // --- optional systems, most useful first ---
@@ -2534,6 +2553,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.8.0',date:'2026-12-24',notes:[
+    "The Lodestone pocket now lies in a different place under the hall in every new world, and the hint no longer says where. Move an Echo sensor along the hall floor until a cave with a violet floor shows below.",
+    "Lodestone ore is too heavy to carry. It moves only on Lifts and Belts: point the Spark drill at a column of Lifts in the shaft and run a Belt from the top Lift to the Great Forge.",
+    "The Great Forge smelts Lodestone now, not the Smelter. Ore that reaches it comes back as ingots: press E on the Forge to take them.",
+    "Stage 10 hints walk through it in three steps: find the pocket, bring the ore up, then build the hearts.",
+    "Worlds that already have a pocket keep it where it is. Any Lodestone ore already in your pack can be handed to the Forge with F.",
+  ]},
   {v:'0.7.1',date:'2026-12-24',notes:[
     "A bench that cannot get the 120 kW a Lodestone heart needs now says how much the network can spare and how much is in use, and tells you to pick up machines you no longer need when an engine is already there.",
     "While it waits, that bench draws nothing, so a Steam engine no longer burns its coal for a heart that is not being made.",

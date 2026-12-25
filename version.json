@@ -1,11 +1,9 @@
 {
-  "version": "0.12.3",
+  "version": "0.12.4",
   "date": "2026-12-25",
   "notes": [
-    "Dense air now warns you out loud: at 1.5 bar a message names the pressure and what to do, and the Dense air hint is no longer hidden behind the Stuffy air hint.",
-    "Dead air now warns you the moment you breathe it: a pocket of almost pure CO₂ tells you to climb out, and that a Gas pump clears it while an Air candle does not.",
-    "The Lodestone hint now says the pocket knocks you out within seconds, so you know to build fast or pump it first.",
-    "A bench short of power now says when a Steam engine or Gas engine on its network has stopped, instead of only asking for another engine.",
-    "New hint, Engine stopped: shown when a Steam engine is out of coal and your machines are short of power."
+    "The Great Forge's flue now draws along the whole hall, not only beside the Forge: any open space joined to it that rises above 1.3 bar bleeds off, CO₂ fastest. A hall pumped up to 2 bar settles to about 1.4 in a few minutes. Sealed rooms keep their pressure.",
+    "A full Vent cap now holds its vent shut instead of letting it spill into the cave.",
+    "Steam engines need far less tending: the firebox holds 40 coal (was 24) and burns it half as fast, so a full load lasts about thirteen minutes at full power instead of four."
   ]
 }

@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.12.4 · 25 Dec 2026
+
+- The Great Forge's flue now draws along the whole hall, not only beside the Forge: any open space joined to it that rises above 1.3 bar bleeds off, CO₂ fastest. A hall pumped up to 2 bar settles to about 1.4 in a few minutes. Sealed rooms keep their pressure.
+- A full Vent cap now holds its vent shut instead of letting it spill into the cave.
+- Steam engines need far less tending: the firebox holds 40 coal (was 24) and burns it half as fast, so a full load lasts about thirteen minutes at full power instead of four.
+
 ## v0.12.3 · 25 Dec 2026
 
 - Dense air now warns you out loud: at 1.5 bar a message names the pressure and what to do, and the Dense air hint is no longer hidden behind the Stuffy air hint.

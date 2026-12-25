@@ -938,7 +938,7 @@ function tickVents(dt){
     v.blk=false; v.cap=false;
     if(!v.act) continue;
     const amt=v.rate*dt, cap=entAt(v.x,v.y-1);
-    if(cap&&cap.type==='ventcap'&&cap.outN<4){cap.acc=(cap.acc||0)+amt*CAP_DRAW;cap.k=v.k;v.cap=true;continue;}
+    if(cap&&cap.type==='ventcap'){if(cap.outN<4){cap.acc=(cap.acc||0)+amt*CAP_DRAW;cap.k=v.k;}v.cap=true;continue;} // a full cap holds the vent shut
     const i=(v.y-1)*WW+v.x;
     if(gasOpen(v.x,v.y-1)&&pres(i)>5){v.blk=true;continue;}
     // an Air spring only flows into air that is short of oxygen, so it cannot pressurise the hall for ever
@@ -1154,7 +1154,7 @@ const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1
 let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
 const FORGE_CANS=12;
-const GEN_TANK=240, LAB_HOLD=20; // a Steam engine holds 24 coal; a Scriptorium holds 20 of each pack
+const GEN_TANK=400, GEN_BURN=.5, LAB_HOLD=20; // a Steam engine holds 40 coal and burns one every 20 s at full load; a Scriptorium holds 20 of each pack
 const BENCH_BUF=12, BENCH_OUT=20; // a bench holds parts for 12 crafts and 20 finished pieces
 function accept(e,item){
   switch(e.type){
@@ -1435,7 +1435,7 @@ function tickEnt(e,dt){
       if(!v){e.on=false;e.st='Place directly on top of a natural vent';break;}
       e.on=v.act;
       if(e.acc>=CAN_KG&&e.outN<4){e.acc-=CAN_KG;e.out=GAS_CAN[v.k];e.outN++;}
-      e.st=e.outN>=4?'Full: the vent spills into the cave':v.act?'Bottling '+GAS_N[v.k].toLowerCase():'Vent dormant · erupts in '+Math.ceil(v.off-v.t)+' s';
+      e.st=e.outN>=4?'Full: the cap holds the vent shut (E takes the canisters)':v.act?'Bottling '+GAS_N[v.k].toLowerCase():'Vent dormant · erupts in '+Math.ceil(v.off-v.t)+' s';
       break;
     }
     case 'airvent': {
@@ -2537,7 +2537,7 @@ function nextHint(){
   if(dry.length&&S.goal<GOALS.length&&(S.goal<3||S.time%30<8)){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (20 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
   const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
-  if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (24 coal, about four minutes at full load). A belt that runs into the engine keeps it fed.';
+  if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt that runs into the engine keeps it fed.';
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
   if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
   const bare=[...S.ents.values()].filter(noOre).length;
@@ -2774,6 +2774,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.12.4',date:'2026-12-25',notes:[
+    "The Great Forge's flue now draws along the whole hall, not only beside the Forge: any open space joined to it that rises above 1.3 bar bleeds off, CO₂ fastest. A hall pumped up to 2 bar settles to about 1.4 in a few minutes. Sealed rooms keep their pressure.",
+    "A full Vent cap now holds its vent shut instead of letting it spill into the cave.",
+    "Steam engines need far less tending: the firebox holds 40 coal (was 24) and burns it half as fast, so a full load lasts about thirteen minutes at full power instead of four.",
+  ]},
   {v:'0.12.3',date:'2026-12-25',notes:[
     "Dense air now warns you out loud: at 1.5 bar a message names the pressure and what to do, and the Dense air hint is no longer hidden behind the Stuffy air hint.",
     "Dead air now warns you the moment you breathe it: a pocket of almost pure CO₂ tells you to climb out, and that a Gas pump clears it while an Air candle does not.",
@@ -3354,6 +3359,7 @@ let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
 // CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
 // from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
+let draught=[], draughtT=0, draughtB=0; const DRAUGHT_X=95, DRAUGHT_UP=16, DRAUGHT_K=.006;
 const FORGE_N2=1.2; // kg of nitrogen a second, at most
 const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.1; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
 const co2Drain=c=>clamp((c-.06)/.14,.25,1);
@@ -3420,6 +3426,16 @@ function update(dt){
   { const cx=S.core.x, cy=S.core.y-1, P=gasOpen(cx,cy)?pres(cy*WW+cx):0;
     if(P>1.3){ const f=Math.min(.2,(P-1.3)*.03*dt);
       for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++) if(gasOpen(cx+dx,cy+dy)){const i=(cy+dy)*WW+cx+dx;S.go[i]*=1-f;S.gn[i]*=1-f;S.gc[i]*=1-f;S.gm[i]*=1-f;S.gh[i]*=1-f;S.gs[i]*=1-f;} } }
+  // ...and its draught pulls along the whole hall: every half second, each open tile joined to the Forge (not a sealed
+  // room) that is above 1.3 bar loses a little air up the chimney, CO2 three times as fast as the rest because it lies low
+  draughtB+=dt; draughtT-=dt;
+  if(draughtT<=0){ draughtT=2; draught=[]; const cx=S.core.x, cy=S.core.y-1;
+    if(gasOpen(cx,cy)){ const seen=new Set([cy*WW+cx]); draught.push(cy*WW+cx);
+      for(let q=0;q<draught.length;q++){const i=draught[q],x=i%WW,y=(i/WW)|0;
+        for(const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){const j=ny*WW+nx;
+          if(Math.abs(nx-cx)>DRAUGHT_X||ny<cy-DRAUGHT_UP||ny>cy+3||seen.has(j)||!gasOpen(nx,ny)) continue; seen.add(j); draught.push(j);}} } }
+  if(draughtB>=.5){ for(const i of draught){const P=pres(i); if(P>1.3){const f=Math.min(.1,(P-1.3)*DRAUGHT_K*draughtB), fc=Math.min(.3,3*f);
+      S.go[i]*=1-f;S.gn[i]*=1-f;S.gc[i]*=1-fc;S.gm[i]*=1-f;S.gh[i]*=1-f;S.gs[i]*=1-f;}} draughtB=0; }
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
   updateDoors();
   monT-=dt; if(monT<=0||!mon){monT=1;scanMonitors();}
@@ -3446,7 +3462,7 @@ function update(dt){
         if(gasOpen(gn.x,gn.y-1)&&pres(ex)>STEAM_BACKP||!addGas(gn.x,gn.y-1,'s',use*SPW,105)) gn.blockT=1;
         else gn.water-=use;
       }
-      gn.fuel=Math.max(0,gn.fuel-burn*ok);
+      gn.fuel=Math.max(0,gn.fuel-burn*ok*GEN_BURN);
       if(gn.fuel<=0) toast('A Steam engine has burnt its last coal and stopped. Load more with Shift+F.',true);
       else if(gn.water<=.01) toast('A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);
       continue;

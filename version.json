@@ -1,10 +1,8 @@
 {
-  "version": "0.12.0",
+  "version": "0.12.1",
   "date": "2026-12-25",
   "notes": [
-    "A Gas monitor in a room that leaks now finds the hole: it says how many tiles left, right, up or down of the monitor the gap is, whether it is a missing block, a doorway two tiles tall or a plant.",
-    "The Great Forge keeps at most 12 spare canisters of each gas. A Gas pump left pointing at it now fills up and stops, so it no longer drains the hall.",
-    "Stage 7 now points you to Rune airlocks as well as Gas monitors: a belt can carry Storm cells out of the sealed room through an airlock, so you need not walk in for them.",
-    "The Rune airlocks research card says that belts pass items through an airlock."
+    "Fixed: the hall's air pressure crept up whenever fires burned, about 0.2 bar in 20 minutes. The Great Forge was topping the hall up with nitrogen each time a fire used oxygen. It now adds nitrogen only when nitrogen itself runs low, as when you bottle it.",
+    "Starting a new world from the title screen no longer opens What's new over it."
   ]
 }

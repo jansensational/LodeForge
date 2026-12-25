@@ -4,6 +4,11 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.12.1 · 25 Dec 2026
+
+- Fixed: the hall's air pressure crept up whenever fires burned, about 0.2 bar in 20 minutes. The Great Forge was topping the hall up with nitrogen each time a fire used oxygen. It now adds nitrogen only when nitrogen itself runs low, as when you bottle it.
+- Starting a new world from the title screen no longer opens What's new over it.
+
 ## v0.12.0 · 25 Dec 2026
 
 - A Gas monitor in a room that leaks now finds the hole: it says how many tiles left, right, up or down of the monitor the gap is, whether it is a missing block, a doorway two tiles tall or a plant.

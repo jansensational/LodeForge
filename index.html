@@ -866,6 +866,7 @@ function drawO2(x,y,a){
   return tot*f;
 }
 const FIRE_HEAT={c:1200,m:1350,h:1750};
+const METH_FLARE_P=.15, METH_FLARE=1; // fires flare from 0.15 bar of methane, burning 1 kg of it per kg of oxygen they draw
 // Steam engine: a coal-fired boiler. At full load it boils STEAM_USE units of water per second (about
 // a cask every 25 s), takes STEAM_WARM seconds to raise steam from cold, and stalls if the air above
 // its exhaust is denser than STEAM_BACKP bar (the turbine needs a pressure drop to turn).
@@ -882,6 +883,9 @@ function burnAir(e,need,heatFrac=1){
     else addGas(e.x,e.y,'s',got/3*SPW);
     // the fire's heat goes into the air: per kg of oxygen, hydrogen releases the most, then methane, then coal
     addHeat(e.x,e.y,got*FIRE_HEAT[fuel]*heatFrac);
+    // firedamp: methane in the air around a fire burns off with it, which runs the fire hotter and adds CO₂
+    e.flare=false;
+    if(pp(S.gm,e.y*WW+e.x)>=METH_FLARE_P){const b=takeGas(e.x,e.y,'m',got*METH_FLARE,1);if(b>0){e.flare=true;addGas(e.x,e.y,'c',b);addHeat(e.x,e.y,b*FIRE_HEAT.m*heatFrac);}}
   }
   return got/need;
 }
@@ -1048,8 +1052,9 @@ function makeEnt(type,x,y,dir){
 const DRILL_PER=5, DRILL_TANK=100, SMELT_TANK=80, SCOOP=5;
 // a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
 // a drill with no ore under it: its vein ran out, or it was never on ore
-const noOre=e=>(e.type==='drill'||e.type==='edrill')&&!TP[tileAt(e.x,e.y+1)].ore;
-const outOfCoal=e=>(e.type==='drill'&&e.fuel<=0&&TP[tileAt(e.x,e.y+1)].ore&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
+const digs=t=>TP[t].ore||t===STONE; // what a drill can work: ore, or plain stone at half speed
+const noOre=e=>(e.type==='drill'||e.type==='edrill')&&!digs(tileAt(e.x,e.y+1));
+const outOfCoal=e=>(e.type==='drill'&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 function accept(e,item){
   switch(e.type){
     case 'belt': case 'lift': {
@@ -1063,7 +1068,7 @@ function accept(e,item){
       if(item==='water'&&(e.water||0)<STEAM_TANK){e.water=(e.water||0)+1;return true;} return false;
     case 'gasgen':
       if((item==='can_gas'||item==='can_h2')&&e.fuel<100){e.fuel+=20;e.fuelK=item==='can_h2'?'h':'m';return true;} return false;
-    case 'still': if(item==='water'&&e.water<10){e.water+=1;return true;} return false;
+    case 'still': if(item==='water'&&e.water<=4){e.water+=1;return true;} return false;
     case 'planter': if(item==='water'&&e.water<5){e.water+=1;return true;} return false;
     case 'airvent': if((CAN_GAS[item]||item==='water')&&e.q.length<6){e.q.push(item);return true;} return false;
     case 'lab':
@@ -1156,7 +1161,8 @@ function tickEnt(e,dt){
       const el=e.type==='edrill';
       const bi=(e.y+1)*WW+e.x, bt=tileAt(e.x,e.y+1);
       e.on=false; e.np=false;
-      if(!TP[bt].ore){e.st='No ore under it: pick it up (left mouse) and place it directly on top of ore';break;}
+      if(!digs(bt)){e.st='No ore under it: pick it up (left mouse) and place it directly on top of ore';break;}
+      const quarry=bt===STONE;
       if(e.outN>=4){e.st='Output blocked: nothing takes it';break;}
       const free=bt===COAL;
       let rate=1;
@@ -1166,12 +1172,12 @@ function tickEnt(e,dt){
         rate=burnAir(e,.01*dt);
         if(rate<.05){e.st='Smothered: no oxygen for its fire';break;}
       }
-      e.on=true; e.st=(rate<.95?'Short of air · ':'')+'Mining '+TP[bt].n.toLowerCase();
+      e.on=true; e.st=(rate<.95?'Short of air · ':'')+(quarry?'Quarrying plain stone, at half speed':'Mining '+TP[bt].n.toLowerCase());
       e.t+=dt*rate;
-      if(e.t>=DRILL_T*(el?.5:1)*(has('mining')?.7:1)){
+      if(e.t>=DRILL_T*(el?.5:1)*(quarry?2:1)*(has('mining')?.7:1)){
         e.t=0; if(!el&&!free)e.fuel--;
         e.out=TP[bt].drop; e.outN++;
-        if(bt!==AQUIFER&&--S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;toast('A drill has used up its vein. Pick it up with the left mouse button and place it on fresh ore.',true);}
+        if(!quarry&&bt!==AQUIFER&&--S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;toast('A drill has used up its vein and now quarries plain stone. Pick it up with the left mouse button and place it on fresh ore.',true);}
       }
       break;
     }
@@ -1260,7 +1266,7 @@ function tickEnt(e,dt){
     }
     case 'pump': {
       pushOut(e); e.on=false; e.np=false;
-      if(e.outN>=4){e.st='Output full: nothing takes the canisters';break;}
+      if(e.outN>=8){e.st='Output full (8 canisters): nothing takes them';break;}
       // oxygen and nitrogen are the air itself: the pump will not thin a room below 0.8 bar, so it cannot suffocate the hall
       if((e.f==='o'||e.f==='n')&&pres(e.y*WW+e.x)<.8){e.st='Air too thin here to bottle';break;}
       // ...and it leaves a floor of each: other gases drifting in can hold the pressure up while the nitrogen or oxygen itself runs out
@@ -1432,6 +1438,8 @@ function breakTile(tx,ty){
     addInv('wood',wood+1); toast('+'+(wood+1)+' wood');
     S.tiles[i]=AIR; return;
   }
+  // ore comes away one unit at a time by hand, as it does for a drill; the block stays until its vein is spent
+  if(TP[t].ore){const d=TP[t].drop;if(d)addInv(d,1);if(t!==AQUIFER&&--S.ore[i]<=0){S.tiles[i]=STONE;S.ore[i]=0;}return;}
   S.tiles[i]=AIR; S.ore[i]=0;
   if(t===ICE){ // a block of ice chips out as a cask of water; any meltwater in it spills
     if(S.ic[i]>=.5){addInv('water',1);toast('+1 water cask (ice)');}
@@ -1572,7 +1580,7 @@ function updatePlayer(dt){
     const ty=Math.floor(p.y+p.h);
     if(oldBottom<=ty+.001)
       for(let tx=Math.floor(p.x);tx<=Math.floor(p.x+p.w);tx++)
-        if(tileAt(tx,ty)===CATWALK){p.y=ty-p.h-1e-4;p.vy=0;p.ground=true;break;}
+        if(tileAt(tx,ty)===CATWALK||(!solidAt(tx,ty)&&entAt(tx,ty-1))){p.y=ty-p.h-1e-4;p.vy=0;p.ground=true;break;} // a machine or belt has a base plate: it carries the dwarf over a pit (S drops through)
   }
   if(hitRect(p.x,p.y,p.w,p.h)){
     if(p.vy>0){p.y=Math.floor(p.y+p.h)-p.h-1e-4;p.ground=true;}
@@ -2291,7 +2299,7 @@ function nextHint(){
   if(S.goal===3){
     if(!types.has('lab')) return '<b>Letters:</b> build a <b>Scriptorium</b> (Tab) inside a pylon\'s area. It turns Delver notes into research. Delver notes take 1 copper plate and 1 gear, by hand or on a bench.';
     if(!has('drafting')) return '<b>Letters:</b> press <b>T</b>, pick <b>Runic drafting</b>, and press <b>F</b> on the Scriptorium to feed it 10 Delver notes. A Scriptorium needs 40 kW, all that two Mote coils make: add a third coil if a bench shares the network.';
-    return '<b>Rune schematics</b> take 1 rune circuit, 2 brick and 1 iron plate. Craft them in the pack, or press <b>Q</b> on a Clockwork bench until it shows Rune schematic. Brick is smelted stone: cut the stone from a wall or a side tunnel, not the hall floor, and load it into any Smelter with <b>F</b>. The Forge also wants 20 Delver notes.';
+    return '<b>Rune schematics</b> take 1 rune circuit, 2 brick and 1 iron plate. Craft them in the pack, or press <b>Q</b> on a Clockwork bench until it shows Rune schematic. Brick is smelted stone. A Burner drill placed on plain stone quarries it at half speed and leaves no pit; or cut it by hand from a wall. Load it into any Smelter with <b>F</b>. The Forge also wants 20 Delver notes.';
   }
   if(S.goal===4){
     if(!types.has('pump')) return '<b>Breath:</b> craft a <b>Gas pump</b> (Tab) and place it inside a pylon\'s area. It bottles one gas from the air right around it; <b>Q</b> picks the gas. Set to oxygen near the Great Forge it fills a canister every few seconds.';
@@ -2404,7 +2412,7 @@ function showUiTip(tip){
 function updateTip(){
   const tip=$('tip');
   if(uiTip){showUiTip(tip);return;}
-  if(!mouse.in||uiOpen()){tip.hidden=true;return;}
+  if(!mouse.in||uiOpen()||!$('win').hidden){tip.hidden=true;return;}
   const {tx,ty}=mouseTile(); const e=entAt(tx,ty); let h='';
   if(e){
     const dirW=e.dir>0?'right':'left';
@@ -2432,9 +2440,9 @@ function updateTip(){
       case 'lamp': h=`<div class="t">Mote lamp</div><div class="m">${netLine(e)}</div>`;break;
       case 'lab':{const pk=Object.entries(e.packs).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');
         h=`<div class="t">Scriptorium</div><div class="s">${e.st||''}</div><div class="m">${pk||'No packs'} · ${netLine(e)}</div><div class="m">T research · F insert packs</div>`;break;}
-      case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
-      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
-      case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''}${e.qN>0?', then '+e.qN+' '+IT[e.q].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load the selected ore, stone (all of it) or coal (5) · Shift+F fill coal</div>`;break;
+      case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
+      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
+      case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''}${e.qN>0?', then '+e.qN+' '+IT[e.q].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load the selected ore, stone (all of it) or coal (5) · Shift+F fill coal</div>`;break;
       case 'assembler':{const r=ASM[e.r];h=`<div class="t">Clockwork bench · ${IT[r.out].n}</div><div class="s">${e.st||''}</div><div class="m">${Object.entries(r.in).map(([k,n])=>`${IT[k].n.toLowerCase()} ${e.buf[k]||0}/${n}`).join(' · ')} · out ${e.outN}</div><div class="m">${netLine(e)}</div><div class="m">Q recipe · E take · F insert</div>`;break;}
       case 'chest':{const c=Object.entries(e.inv).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');h=`<div class="t">Chest</div><div class="m">${c||'Empty'} · E take all</div>`;break;}
     }
@@ -2448,7 +2456,7 @@ function updateTip(){
         h=`<div class="t">${VENT_N[v.k]}</div><div class="s">${v.act?(v.cap?'Erupting into a vent cap':v.blk?'Erupting, but held back by the pressure of the air above it':'Erupting')+' · '+Math.ceil(v.on-v.t)+' s left':'Dormant · erupts in '+Math.ceil(v.off-v.t)+' s'}</div>
           <div class="m">${v.rate} kg/s of ${GAS_N[v.k].toLowerCase()} for ${v.on} s, then rests ${v.off} s · about ${avg.toFixed(2)} kg/s on average</div><div class="m">A Vent cap on top draws out 2½ times as much and bottles it</div>`;}
     }
-    else if(t!==AIR&&SOL[t]){h=`<div class="t">${TP[t].n}</div>`;if(t===ICE)h+=`<div class="m">${Math.round(S.tk[i])} °C · melts above 0 °C${S.tk[i]>0?' (melting now)':''} · mine it for a water cask</div>`;else if(t===DOOR)h+=`<div class="m">Blocks gas while shut, but leaks while you stand in it. A powered Rune airlock never leaks.</div>`;else if(t===AQUIFER)h+=`<div class="m">A drill on top pulls endless water casks</div>`;else if(t===STORM)h+=`<div class="m">Spark motes gather here. A Mote coil on top harvests them</div>`;else if(TP[t].ore)h+=`<div class="m">${S.ore[i]} units for a drill</div>`;}
+    else if(t!==AIR&&SOL[t]){h=`<div class="t">${TP[t].n}</div>`;if(t===ICE)h+=`<div class="m">${Math.round(S.tk[i])} °C · melts above 0 °C${S.tk[i]>0?' (melting now)':''} · mine it for a water cask</div>`;else if(t===DOOR)h+=`<div class="m">Blocks gas while shut, but leaks while you stand in it. A powered Rune airlock never leaks.</div>`;else if(t===AQUIFER)h+=`<div class="m">A drill on top pulls endless water casks</div>`;else if(t===STORM)h+=`<div class="m">Spark motes gather here. A Mote coil on top harvests them</div>`;else if(TP[t].ore)h+=`<div class="m">${S.ore[i]} units · a drill or your pick takes one at a time</div>`;}
     else {
       const P=pres(i), o=pp(S.go,i), w=S.wa[i], T=S.tk[i];
       h=`<div class="t">${t===AIR?(w>.5?'Water':'Air'):TP[t].n}</div>`;
@@ -2496,6 +2504,15 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.6.0',date:'2026-12-24',notes:[
+    "Machines and belts now carry the dwarf: walking onto a smelter or belt that sits over a pit no longer drops you in. Hold S to drop through.",
+    "Cutting ore by hand takes one unit, like a drill does, and the block stays until its vein is spent. Before, one swing destroyed the whole vein.",
+    "A drill placed on plain stone quarries it at half speed and never runs out, so brick no longer means cutting pits by hand. The brick hint says so.",
+    "Passing out now costs something: you wake at the Forge with less health, and a quarter of your coal, ore, stone, plates, brick and water spills on the way.",
+    "Methane matters: from 0.15 bar, smelters and burner drills burn it off with their coal, running hotter and making more CO₂. Their tooltips say when they are flaring.",
+    "A Gas pump holds 8 canisters instead of 4, and a Galvanic still takes 5 water casks at a time instead of every cask you carry.",
+    "Tooltips no longer draw over the win screen.",
+  ]},
   {v:'0.5.5',date:'2026-12-24',notes:[
     "A Gas pump set to nitrogen or oxygen now stops when that gas itself runs low around it. Before, methane drifting in kept the pressure up, so a nitrogen pump could drain the hall's nitrogen and leave it mostly methane.",
     "The pump's tooltip says when it is waiting for the air to mix back.",
@@ -2978,8 +2995,10 @@ function breathe(dt){
     if(p.breath<=0) p.hp-=dt*.1;
   }
   if(p.hp<=0){
-    p.x=S.core.x+2.15; p.y=S.core.y-.75; p.vx=p.vy=0; p.hp=.6; p.breath=1;
-    toast('You passed out and woke at the Great Forge.',true);
+    p.x=S.core.x+2.15; p.y=S.core.y-.75; p.vx=p.vy=0; p.hp=.4; p.breath=1;
+    // being carried home costs something: a quarter of every raw material spills on the way
+    let lost=0; for(const id of ['coal','iron_ore','copper_ore','stone','iron_plate','copper_plate','brick','water']){const n=Math.floor(have(id)/4);if(n){takeInv(id,n);lost+=n;}}
+    toast('You passed out and woke at the Great Forge'+(lost?', and '+lost+' raw materials spilled from your pack on the way.':'.'),true);
   }
 }
 function update(dt){

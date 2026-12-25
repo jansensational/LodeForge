@@ -4,6 +4,16 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.6.0 · 24 Dec 2026
+
+- Machines and belts now carry the dwarf: walking onto a smelter or belt that sits over a pit no longer drops you in. Hold S to drop through.
+- Cutting ore by hand takes one unit, like a drill does, and the block stays until its vein is spent. Before, one swing destroyed the whole vein.
+- A drill placed on plain stone quarries it at half speed and never runs out, so brick no longer means cutting pits by hand. The brick hint says so.
+- Passing out now costs something: you wake at the Forge with less health, and a quarter of your coal, ore, stone, plates, brick and water spills on the way.
+- Methane matters: from 0.15 bar, smelters and burner drills burn it off with their coal, running hotter and making more CO₂. Their tooltips say when they are flaring.
+- A Gas pump holds 8 canisters instead of 4, and a Galvanic still takes 5 water casks at a time instead of every cask you carry.
+- Tooltips no longer draw over the win screen.
+
 ## v0.5.5 · 24 Dec 2026
 
 - A Gas pump set to nitrogen or oxygen now stops when that gas itself runs low around it. Before, methane drifting in kept the pressure up, so a nitrogen pump could drain the hall's nitrogen and leave it mostly methane.

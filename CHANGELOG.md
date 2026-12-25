@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.12.3 · 25 Dec 2026
+
+- Dense air now warns you out loud: at 1.5 bar a message names the pressure and what to do, and the Dense air hint is no longer hidden behind the Stuffy air hint.
+- Dead air now warns you the moment you breathe it: a pocket of almost pure CO₂ tells you to climb out, and that a Gas pump clears it while an Air candle does not.
+- The Lodestone hint now says the pocket knocks you out within seconds, so you know to build fast or pump it first.
+- A bench short of power now says when a Steam engine or Gas engine on its network has stopped, instead of only asking for another engine.
+- New hint, Engine stopped: shown when a Steam engine is out of coal and your machines are short of power.
+
 ## v0.12.2 · 25 Dec 2026
 
 - A drill now follows its vein down: when the block under it runs out, it draws up the ore below, so a drill in the hall works about four times as long before you must move it. Its tooltip shows the whole column.

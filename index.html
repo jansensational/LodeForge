@@ -1148,6 +1148,8 @@ const DRILL_PER=10, DRILL_TANK=200, SMELT_TANK=80, SCOOP=5;
 // a drill with no ore under it: its vein ran out, or it was never on ore
 const digs=t=>TP[t].ore||t===STONE; // what a drill can work: ore, or plain stone at half speed
 const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))||(!!e.spent&&tileAt(e.x,e.y+1)===STONE));
+// the name of an engine on this network that has run out of fuel or water, if there is one
+function stoppedEngine(n){for(const g of S.ents.values()) if((g.type==='generator'||g.type==='gasgen')&&netOf(g)===n&&!g.on&&g.st&&/^(Needs|Boiler dry)/.test(g.st)) return g.type==='generator'?'Steam engine':'Gas engine';return null;}
 const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
@@ -1346,7 +1348,7 @@ function tickEnt(e,dt){
       if(r.kw){ // a recipe with its own draw waits, drawing nothing, until the network can spare all of it
         const n=netOf(e), other=n?Math.max(0,Math.round(n.lastDem-(e.drew?r.kw:0))):0, cap=n?Math.round(n.lastCap):0;
         if(n&&cap<other+r.kw){e.drew=false;e.np=true;e.t=0;
-          e.st='Not enough power: this needs '+r.kw+' kW and the network can spare '+Math.max(0,cap-other)+' ('+other+' of '+cap+' kW is in use). '+(cap<r.kw?'Add a Steam engine or Gas engine':'Add an engine, or pick up machines you no longer need');break;}
+          e.st='Not enough power: this needs '+r.kw+' kW and the network can spare '+Math.max(0,cap-other)+' ('+other+' of '+cap+' kW is in use). '+(stoppedEngine(n)?'A '+stoppedEngine(n)+' on this network has stopped: refuel it':cap<r.kw?'Add a Steam engine or Gas engine':'Add an engine, or pick up machines you no longer need');break;}
       }
       const rate=drawPower(e); e.drew=rate>0; if(!rate) break;
       if(r.kw&&rate<.995){e.st='Waiting for the network to reach full power';break;}
@@ -2508,7 +2510,7 @@ function lodeHint(){
   if(!gotIngot&&!lodeFound())
     return '<b>Lodestone</b> lies in a sealed pocket somewhere under the hall floor, about 8 blocks down, and nobody knows where. An <b>Echo sensor</b> on the floor shows the rock around it: place it, look for a cave with a violet floor below, then pick it up (left mouse) and try further along the hall. The research <b>Deep sounding</b> doubles how far it sees.';
   if(!gotIngot)
-    return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂: a Gas pump clears it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
+    return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂ and knocks you out within seconds: drop in, build fast and climb out, or lower a Gas pump set to CO₂ first to clear it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
   return null;
 }
 // a short label under the ghost of something you are about to place
@@ -2522,6 +2524,7 @@ function nextHint(){
   const p=S.player;
   if(!p.ok) return '<b>'+p.prob+'!</b> '+AIR_WARN[p.prob]+(p.prob==='Not enough oxygen'?' Or place an <b>Air candle</b> beside you.':'');
   const hi=Math.floor(p.y+.35)*WW+Math.floor(p.x+p.w/2);
+  if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it, or pick the still up when you have enough). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
   if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. The air beside the <b>Great Forge</b> stays clean.';
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
@@ -2533,9 +2536,10 @@ function nextHint(){
   const dry=[...S.ents.values()].filter(outOfCoal);
   if(dry.length&&S.goal<GOALS.length&&(S.goal<3||S.time%30<8)){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (20 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
+  const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
+  if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (24 coal, about four minutes at full load). A belt that runs into the engine keeps it fed.';
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
   if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
-  if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
   const bare=[...S.ents.values()].filter(noOre).length;
   if(bare&&types.has('furnace')&&S.goal<GOALS.length&&(S.goal<3||(S.time%30>=8&&S.time%30<16))) return '<b>Vein used up:</b> '+bare+' drill'+(bare>1?'s have':' has')+' no ore underneath and '+(bare>1?'blink':'blinks')+' a struck-through ore sign. Pick the drill up with the <b>left mouse button</b> and place it on fresh ore. The tooltip of an ore block and of a working drill shows how much is left.';
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
@@ -2770,6 +2774,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.12.3',date:'2026-12-25',notes:[
+    "Dense air now warns you out loud: at 1.5 bar a message names the pressure and what to do, and the Dense air hint is no longer hidden behind the Stuffy air hint.",
+    "Dead air now warns you the moment you breathe it: a pocket of almost pure CO₂ tells you to climb out, and that a Gas pump clears it while an Air candle does not.",
+    "The Lodestone hint now says the pocket knocks you out within seconds, so you know to build fast or pump it first.",
+    "A bench short of power now says when a Steam engine or Gas engine on its network has stopped, instead of only asking for another engine.",
+    "New hint, Engine stopped: shown when a Steam engine is out of coal and your machines are short of power.",
+  ]},
   {v:'0.12.2',date:'2026-12-25',notes:[
     "A drill now follows its vein down: when the block under it runs out, it draws up the ore below, so a drill in the hall works about four times as long before you must move it. Its tooltip shows the whole column.",
     "Coal lasts twice as long in a Burner drill: a full tank of 20 coal now mines 200 ore, a little over five minutes.",
@@ -3368,6 +3379,8 @@ function breathe(dt){
   const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;
   if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar. In a sealed room, step outside: machines keep working without you.');}
   p.stuffy=stuffy;
+  if(S.wa[i]<.5&&pres(i)>=1.5&&S.time-(p.denseT||-999)>300){p.denseT=S.time;toast('The air here is dense: '+pres(i).toFixed(1)+' bar. Something is adding gas faster than it can leave: cap spilling vents, and bottle or pick up stills. It harms from '+O2_TOXIC+' bar of oxygen or '+P_CRUSH+' bar in all.',true);}
+  if(prob==='CO₂ poisoning'&&co2>=.5&&S.time-(p.deadT||-999)>120){p.deadT=S.time;toast('Dead air: this is almost pure CO₂ and you can hold your breath for only a few seconds. Climb out now. A Gas pump set to CO₂ clears a pocket like this; an Air candle adds oxygen but does not take the CO₂ away.',true);}
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
   if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+20)/20;
   if(ok){

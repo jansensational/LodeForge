@@ -1,16 +1,11 @@
 {
-  "version": "0.12.2",
+  "version": "0.12.3",
   "date": "2026-12-25",
   "notes": [
-    "A drill now follows its vein down: when the block under it runs out, it draws up the ore below, so a drill in the hall works about four times as long before you must move it. Its tooltip shows the whole column.",
-    "Coal lasts twice as long in a Burner drill: a full tank of 20 coal now mines 200 ore, a little over five minutes.",
-    "Smelters heat the hall far less. The walkway past a pair of Smelters no longer reaches the 60 °C that burns.",
-    "The Steam engine makes 100 kW (was 90), so Tempered frames no longer stall one kilowatt short beside a still and a pump.",
-    "Water: the stage 5 hint now says the pool is small and points to the aquifer rock just west of the Forge. A still or Steam engine that runs dry says the same, and a hint appears.",
-    "A new hint explains dense air (1.5 bar or more): what is adding the gas, how to stop it, and when it becomes dangerous.",
-    "Placing a single Rune airlock tells you the dwarf is two blocks tall and needs a second one on top to walk through.",
-    "Stage 7 and stage 10: the Forge takes Storm cells and Lodestone hearts only from a belt, out through a Rune airlock. Carrying them in by hand is refused, as with gears in stage 2.",
-    "The Air candle releases oxygen more gently (0.12 kg a second), so one candle no longer floods a small cave with oxygen.",
-    "Worlds in progress keep working: coal already in a drill's tank counts at the old rate until you refill it."
+    "Dense air now warns you out loud: at 1.5 bar a message names the pressure and what to do, and the Dense air hint is no longer hidden behind the Stuffy air hint.",
+    "Dead air now warns you the moment you breathe it: a pocket of almost pure CO₂ tells you to climb out, and that a Gas pump clears it while an Air candle does not.",
+    "The Lodestone hint now says the pocket knocks you out within seconds, so you know to build fast or pump it first.",
+    "A bench short of power now says when a Steam engine or Gas engine on its network has stopped, instead of only asking for another engine.",
+    "New hint, Engine stopped: shown when a Steam engine is out of coal and your machines are short of power."
   ]
 }

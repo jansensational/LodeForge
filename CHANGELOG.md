@@ -4,6 +4,19 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.12.2 · 25 Dec 2026
+
+- A drill now follows its vein down: when the block under it runs out, it draws up the ore below, so a drill in the hall works about four times as long before you must move it. Its tooltip shows the whole column.
+- Coal lasts twice as long in a Burner drill: a full tank of 20 coal now mines 200 ore, a little over five minutes.
+- Smelters heat the hall far less. The walkway past a pair of Smelters no longer reaches the 60 °C that burns.
+- The Steam engine makes 100 kW (was 90), so Tempered frames no longer stall one kilowatt short beside a still and a pump.
+- Water: the stage 5 hint now says the pool is small and points to the aquifer rock just west of the Forge. A still or Steam engine that runs dry says the same, and a hint appears.
+- A new hint explains dense air (1.5 bar or more): what is adding the gas, how to stop it, and when it becomes dangerous.
+- Placing a single Rune airlock tells you the dwarf is two blocks tall and needs a second one on top to walk through.
+- Stage 7 and stage 10: the Forge takes Storm cells and Lodestone hearts only from a belt, out through a Rune airlock. Carrying them in by hand is refused, as with gears in stage 2.
+- The Air candle releases oxygen more gently (0.12 kg a second), so one candle no longer floods a small cave with oxygen.
+- Worlds in progress keep working: coal already in a drill's tank counts at the old rate until you refill it.
+
 ## v0.12.1 · 25 Dec 2026
 
 - Fixed: the hall's air pressure crept up whenever fires burned, about 0.2 bar in 20 minutes. The Great Forge was topping the hall up with nitrogen each time a fire used oxygen. It now adds nitrogen only when nitrogen itself runs low, as when you bottle it.

@@ -384,7 +384,7 @@ const DESC = {
   survey:'Research pack. Press F on a Scriptorium to load it.', schematic:'The second research pack. Press F on a Scriptorium to load it.',
   pole:'Carries power. Machines in its shaded area are powered, and pylons link to other pylons nearby.',
   motecoil:'Place on top of stormcrystal to catch spark motes: 20 kW of power. Needs a Spark pylon beside it.',
-  generator:'Boils water over a coal fire: 90 kW. Needs coal, oxygen, and water from a pool beside it or from casks. Vents hot steam.',
+  generator:'Boils water over a coal fire: 100 kW. Needs coal, oxygen, and water from a pool beside it or from casks. Vents hot steam.',
   lab:'Turns research packs into research. Needs power. T picks the topic.',
   edrill:'A drill that runs on power: no coal, no oxygen, and twice as fast.',
   lamp:'Bright light that needs power, not air. Glowmoss planters within 4 tiles grow at full speed.',
@@ -424,7 +424,7 @@ function techTip(id){
     +(leads.length?`<div class="s">Leads to</div><div class="m">${leads.join(', ')}</div>`:'');
 }
 const NODIR = new Set(['charge','chest','pole','generator','motecoil','lab','lamp','candle','still','airvent','gasgen','sensor','planter','monitor','airlock']);
-const PRODUCER = {generator:90, gasgen:110, motecoil:20};
+const PRODUCER = {generator:100, gasgen:110, motecoil:20};
 const CONSUMER = {assembler:30, lab:40, edrill:25, lamp:2, pump:20, still:40, monitor:5, airlock:3};
 const POLE_LINK = 7, POLE_AREA = 3, RES_T = 4;
 // gases: o oxygen, c carbon dioxide, m methane, h hydrogen. 1.0 kg per tile is normal air.
@@ -900,6 +900,7 @@ function drawO2(x,y,a){
   return tot*f;
 }
 const FIRE_HEAT={c:1200,m:1350,h:1750};
+const SMELT_HEAT=.4; // a Smelter's fire heats the metal first: this much of its heat reaches the air of the hall
 const METH_FLARE_P=.15, METH_FLARE=1; // fires flare from 0.15 bar of methane, burning 1 kg of it per kg of oxygen they draw
 // Steam engine: a coal-fired boiler. At full load it boils STEAM_USE units of water per second (about
 // a cask every 25 s), takes STEAM_WARM seconds to raise steam from cold, and stalls if the air above
@@ -1141,8 +1142,8 @@ function makeEnt(type,x,y,dir){
 
 // ---------- logistics ----------
 // Burner fuel. One coal mines DRILL_PER ore or smelts 4 plates (6 with Bellows smelters). The tanks hold 20 coal,
-// so a full load lasts a drill about 2 minutes 40 seconds. A belt that runs into a drill or Smelter feeds it coal.
-const DRILL_PER=5, DRILL_TANK=100, SMELT_TANK=80, SCOOP=5;
+// so a full load lasts a drill about 5 minutes 20 seconds. A belt that runs into a drill or Smelter feeds it coal.
+const DRILL_PER=10, DRILL_TANK=200, SMELT_TANK=80, SCOOP=5;
 // a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
 // a drill with no ore under it: its vein ran out, or it was never on ore
 const digs=t=>TP[t].ore||t===STONE; // what a drill can work: ore, or plain stone at half speed
@@ -1213,6 +1214,8 @@ function accept(e,item){
 // A powered Rune airlock hands items straight through: a belt or machine pushing into it feeds whatever stands on its far side,
 // so a line can run into and out of a sealed room without letting any air through.
 function throughLock(lock,dir){return lock.on?entAt(lock.x+dir,lock.y):null;}
+// ore left under a drill: its own block and the same vein straight below it, which the drill works through in turn
+function veinLeft(x,y){const t=tileAt(x,y);let n=0;for(let k=0;k<8&&tileAt(x,y+k)===t;k++)n+=S.ore[(y+k)*WW+x];return n;}
 let jamT=-99, passT=-999; const storeSaid={};
 const machineName=t=>t.type==='core'?'Great Forge':(IT[t.type]?IT[t.type].n:t.type);
 function canEver(t,item){
@@ -1310,7 +1313,9 @@ function tickEnt(e,dt){
       if(e.t>=DRILL_T*(el?.5:1)*(quarry?2:1)*(has('mining')?.7:1)){
         e.t=0; if(!el&&!free)e.fuel--;
         e.out=TP[bt].drop; e.outN++;
-        if(!quarry&&bt!==AQUIFER&&--S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;e.spent=true;toast('A drill has used up its vein and stopped. Pick it up with the left mouse button and place it on fresh ore.',true);}
+        if(!quarry&&bt!==AQUIFER&&--S.ore[bi]<=0){let k=0;while(k<7&&S.tiles[bi+(k+1)*WW]===bt)k++; // the bit follows the vein down: ore from the bottom of the column is drawn up before the drill has to move
+          if(k>0&&S.ore[bi+k*WW]>0){S.ore[bi]=S.ore[bi+k*WW];S.ore[bi+k*WW]=0;S.tiles[bi+k*WW]=STONE;}}
+        if(!quarry&&bt!==AQUIFER&&S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;e.spent=true;toast('A drill has used up its vein and stopped. Pick it up with the left mouse button and place it on fresh ore.',true);}
       }
       break;
     }
@@ -1323,7 +1328,7 @@ function tickEnt(e,dt){
       if(e.fuel<=0){e.st='Needs coal';break;}
       // richer oxygen burns hotter and faster (and uses oxygen faster)
       const boost=clamp(localO2(e.x,e.y)/.21,1,1.6);
-      const air=burnAir(e,(has('smelting')?.027:.04)*boost*dt);
+      const air=burnAir(e,(has('smelting')?.027:.04)*boost*dt,SMELT_HEAT);
       if(air<.05){e.st='Smothered: no oxygen for its fire';break;}
       e.on=true; e.st=(air<.95?'Short of air · ':boost>1.1?'Oxygen-rich air, burning hot · ':'')+'Smelting '+IT[e.in].n.toLowerCase();
       e.t+=dt*air*boost;
@@ -1361,7 +1366,7 @@ function tickEnt(e,dt){
         e.heat=canFire?Math.min(1,e.heat+dt/STEAM_WARM):Math.max(0,e.heat-dt/30);
       }
       if(e.fuel<=0){e.st=e.type==='gasgen'?'Needs methane or hydrogen canisters (F)':'Needs coal (F to insert)';break;}
-      if(boiler&&e.water<=.01){e.st='Boiler dry: stand it in a pool or feed water casks (F)';break;}
+      if(boiler&&e.water<=.01){e.st='Boiler dry: stand it in a pool or feed water casks (F). A drill on the aquifer rock just west of the Forge brings up casks without end';break;}
       if(!n){e.st='Not connected: put it inside a pylon\'s shaded area';break;}
       if(e.air<.05){e.st='Smothered: no oxygen for its fire';e.air=1;break;} // retry next tick
       if(boiler&&e.blockT>0){e.blockT-=dt;e.st='Exhaust blocked: the air above is over '+STEAM_BACKP+' bar, too dense for spent steam to escape';break;}
@@ -1387,7 +1392,7 @@ function tickEnt(e,dt){
       e.on=true; e.st='Burning · '+Math.ceil(e.left)+' s left';
       const i=e.y*WW+e.x;
       if(gasOpen(e.x,e.y)&&pres(i)>4){e.st='Air too dense to release more';break;}
-      e.left-=dt; addGas(e.x,e.y,'o',.3*dt,140); // the chlorate burns hot: its oxygen comes out at 140 °C
+      e.left-=dt; addGas(e.x,e.y,'o',.12*dt,140); // the chlorate burns hot: its oxygen comes out at 140 °C
       if(e.left<=0){S.ents.delete(i);burst(e.x,e.y,SALT);}
       break;
     }
@@ -1395,7 +1400,7 @@ function tickEnt(e,dt){
       e.on=false; e.np=false;
       const i=e.y*WW+e.x;
       if(e.water<=0){const got=takeGas(e.x,e.y,'w',Math.min(1,.4*dt*4),1);e.water+=got;}
-      if(e.water<=0){e.st='Needs water: stand it in a pool or feed water casks (F)';break;}
+      if(e.water<=0){e.st='Needs water: stand it in a pool or feed water casks (F). A drill on the aquifer rock just west of the Forge brings up casks without end';break;}
       if(gasOpen(e.x,e.y)&&pres(i)>3){e.st='Air too dense: gas has nowhere to go';break;}
       const rate=drawPower(e); if(!rate) break;
       // one cask of water yields 15 kg of oxygen and 7.5 kg of hydrogen (game units), so the hall pool's 24 casks go a long way
@@ -1510,7 +1515,7 @@ function entContents(e){
   const c={};
   const add=(id,n)=>{if(id&&n>0)c[id]=(c[id]||0)+n;};
   if(e.items) for(const it of e.items) add(it.item,1);
-  if(e.type==='drill'){add(e.out,e.outN);add('coal',Math.floor(e.fuel/5));}
+  if(e.type==='drill'){add(e.out,e.outN);add('coal',Math.floor(e.fuel/DRILL_PER));}
   if(e.type==='edrill') add(e.out,e.outN);
   if(e.type==='generator'){add('coal',Math.floor(e.fuel/10));add('water',Math.floor(e.water||0));}
   if(e.type==='gasgen') add(e.fuelK==='h'?'can_h2':'can_gas',Math.floor(e.fuel/20));
@@ -1612,7 +1617,8 @@ function tryPlace(tx,ty){
   } else {
     if(it.ent==='airlock'&&playerOverlaps(tx,ty)) return false;
     S.ents.set(i,makeEnt(it.ent,tx,ty,it.ent==='lift'?S.lrot:NODIR.has(it.ent)?1:S.rot)); netDirty=true;
-    if(it.ent==='airlock'){displaceGas(tx,ty);S.tiles[i]=AIRLOCK;}
+    if(it.ent==='airlock'){displaceGas(tx,ty);S.tiles[i]=AIRLOCK;
+      if(S.tiles[i-WW]!==AIRLOCK&&S.tiles[i-WW]!==AIRLOCKO&&S.tiles[i+WW]!==AIRLOCK&&S.tiles[i+WW]!==AIRLOCKO) toast('The dwarf is two blocks tall: stack a second Rune airlock on top of this one to walk through. One alone still passes a belt\'s load.',true);}
   }
   takeInv(id,1); sfx('place'); return true;
 }
@@ -1631,6 +1637,8 @@ function insert(e,fill){
   if(e.type==='core'){
     const g=GOALS[S.goal]; if(!g){toast('The Forge is complete.');return;}
     if(S.goal===1&&(have('gear')||have('circuit'))){toast('The Forge wants to see motion: in this stage it takes gears and rune circuits only from a machine. Stand a Clockwork bench beside the Forge with its arrow pointing in, or end a belt at the Forge.',true);return;}
+    if(S.goal===6&&have('stormcell')){toast('Storm cells lose their charge in the hand: the Forge takes them only from a belt. Point the bench in your sealed room at a belt that runs into a Rune airlock, and carry the line on from its far side to the Forge.',true);return;}
+    if(S.goal===9&&have('heart')){toast('A Lodestone heart must not be jolted: the Forge takes it only from a belt. Point the forging bench at a belt that runs into a Rune airlock, and carry the line on from its far side to the Forge.',true);return;}
     let total=0;
     for(const k in g.need){
       const n=Math.min(have(k),g.need[k]-(S.delivered[k]||0));
@@ -2525,6 +2533,9 @@ function nextHint(){
   const dry=[...S.ents.values()].filter(outOfCoal);
   if(dry.length&&S.goal<GOALS.length&&(S.goal<3||S.time%30<8)){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (20 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
+  const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
+  if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
+  if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
   const bare=[...S.ents.values()].filter(noOre).length;
   if(bare&&types.has('furnace')&&S.goal<GOALS.length&&(S.goal<3||(S.time%30>=8&&S.time%30<16))) return '<b>Vein used up:</b> '+bare+' drill'+(bare>1?'s have':' has')+' no ore underneath and '+(bare>1?'blink':'blinks')+' a struck-through ore sign. Pick the drill up with the <b>left mouse button</b> and place it on fresh ore. The tooltip of an ore block and of a working drill shows how much is left.';
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
@@ -2547,14 +2558,14 @@ function nextHint(){
     if(!types.has('pump')) return '<b>Breath:</b> craft a <b>Gas pump</b> (Tab) and place it inside a pylon\'s area. It bottles one gas from the air right around it; <b>Q</b> picks the gas. Set to oxygen near the Great Forge it fills a canister every few seconds.';
     if(!has('splitting')) return '<b>Hydrogen</b> comes from splitting water. Press <b>T</b> and research <b>Water splitting</b> (10 Delver notes).';
     if(!types.has('still')) return '<b>Hydrogen:</b> craft a <b>Galvanic still</b> and stand it in the pool east of the copper, inside a pylon\'s area. It needs 40 kW.';
-    return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
+    return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. The pool is small and a still drinks it in a quarter of an hour: before it runs low, put a drill on the <b>aquifer rock</b> in the floor just west of the Forge, which brings up water casks without end, and feed them to the still with <b>F</b>. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
   }
   if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. Tempering needs a full <b>80 kW</b> at the bench, more than three Mote coils give: craft a <b>Steam engine</b> (Tab), put it inside a pylon\'s area, and load coal (<b>Shift+F</b>) and water casks (<b>F</b>). A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself.';
   if(S.goal===6){
     const sb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='stormcell');
     if(!sb.length||sb.every(b=>forgeRoom(b,'still')))
-      return '<b>Storm cells set only in still air.</b> Wall a Clockwork bench into a small sealed room: blocks all round and overhead, with a <b>Stone door</b> to get in. Research <b>Gas monitors</b> (<b>T</b>) and put one inside, within a pylon\'s area: the bench works once the monitor reads a sealed room, and it tells you where a leak is. '+(has('airlocks')?'A <b>Rune airlock</b> in the wall lets a belt carry the cells out: point the bench at a belt that runs into the airlock, and carry the line on from its far side to the Forge.':'Research <b>Rune airlocks</b> too: a belt pushing into one hands its load straight through, so the cells can ride out to the Forge while the room stays shut.');
-    return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on the bench in your sealed room (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
+      return '<b>Storm cells set only in still air.</b> Wall a Clockwork bench into a small sealed room: blocks all round and overhead, with a <b>Stone door</b> to get in. Research <b>Gas monitors</b> (<b>T</b>) and put one inside, within a pylon\'s area: the bench works once the monitor reads a sealed room, and it tells you where a leak is. '+(has('airlocks')?'The Forge takes Storm cells only from a belt. A <b>Rune airlock</b> in the wall lets a belt carry the cells out: point the bench at a belt that runs into the airlock, and carry the line on from its far side to the Forge.':'The Forge takes Storm cells only from a belt, so research <b>Rune airlocks</b> too: a belt pushing into one hands its load straight through, so the cells can ride out to the Forge while the room stays shut.');
+    return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on the bench in your sealed room (<b>Q</b>), and must reach the Forge by belt, out through a Rune airlock. Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
   }
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
   if(S.goal===8){const lh=lodeHint();if(lh)return lh;
@@ -2564,7 +2575,7 @@ function nextHint(){
     const hb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='heart');
     if(!hb.length||hb.every(b=>forgeRoom(b)))
       return '<b>A heart sets only in a forging room:</b> sealed, and filled with nitrogen at '+ROOM_P+' bar. Build a small room of blocks a few steps from the Forge (the Forge\'s flue bleeds pressure beside it) with a <b>Rune airlock</b> two high for a door, so no air escapes when you walk through. Inside it put the Clockwork bench, a <b>Gas monitor</b> to read the room, and an <b>Air vent</b>: feed the vent <b>nitrogen canisters</b> (<b>F</b>) until the monitor shows '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'% nitrogen. Your own breath slowly fouls a sealed room: build it roomy and step out when the air turns stuffy. Airlocks and monitors are research (<b>T</b>) and need a pylon.';
-    return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells, 1 Frost coil and 4 Lodestone ingots on the bench in your forging room (<b>Q</b>). Three hearts need 6 cores, 6 frames, 6 cells, 3 coils and 12 ingots. The bench needs a full <b>120 kW</b> for a heart, more than Mote coils give: alongside your coils, build a <b>Steam engine</b> (90 kW from coal and water) or research <b>Gas engines</b> (110 kW from methane or hydrogen canisters). Carry the hearts to the Forge and press <b>F</b>.';
+    return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells, 1 Frost coil and 4 Lodestone ingots on the bench in your forging room (<b>Q</b>). Three hearts need 6 cores, 6 frames, 6 cells, 3 coils and 12 ingots. The bench needs a full <b>120 kW</b> for a heart, more than Mote coils give: alongside your coils, build a <b>Steam engine</b> (100 kW from coal and water) or research <b>Gas engines</b> (110 kW from methane or hydrogen canisters). A heart must ride to the Forge on a <b>belt</b>: point the bench at a belt that runs into the room\'s airlock and carry the line on to the Forge.';
   }
   // --- optional systems, most useful first ---
   if(S.goal>=1&&!S.madeCatwalk&&p.stuffyT!==undefined) return '<b>CO₂ pools on the floor.</b> Build <b>Catwalks</b> (Tab) to walk above it: gas flows through the grating. Jump up through them; hold <b>S</b> to drop down. <b>Stone doors</b> seal rooms and open as you pass.';
@@ -2674,7 +2685,7 @@ function updateTip(){
       case 'core':{const g0=GOALS[S.goal];const held=Object.entries(S.store).filter(([,v])=>v>0).map(([k,v])=>v+' '+IT[k].n.toLowerCase()).join(', ');h=`<div class="t">The Great Forge</div>${held?`<div class="s">Keeping for you: ${held} · E take</div>`:''}<div class="m">${g0?'Accepts what the goal card lists. F delivers from your pack. It breathes oxygen into the hall whenever the air runs short of it, and its flue draws CO₂ from around its base: the air beside it stays clean.':'Awake.'}</div>`;break;}
       case 'motecoil': h=`<div class="t">Mote coil</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div>`;break;
       case 'charge': h=`<div class="t">Blasting charge</div><div class="s">${e.st||''}</div><div class="m">Destroys every block within about 2 tiles and leaves nothing to salvage. Mine it now to defuse it.</div>`;break;
-      case 'candle': h=`<div class="t">Air candle</div><div class="s">${e.st||''}</div><div class="m">Chlorate in the brightsalt breaks down as it burns, releasing 0.3 kg/s of oxygen</div>`;break;
+      case 'candle': h=`<div class="t">Air candle</div><div class="s">${e.st||''}</div><div class="m">Chlorate in the brightsalt breaks down as it burns, releasing 0.12 kg/s of oxygen</div>`;break;
       case 'still': h=`<div class="t">Galvanic still</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(1)} · ${netLine(e)}</div><div class="m">Draws water from the pool around it · F insert water casks</div>`;break;
       case 'pump': h=`<div class="t">Pump · ${GAS_N[e.f]} · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Filled ${e.acc.toFixed(1)} / ${e.f==='w'?1:CAN_KG} · holding ${e.outN} · ${netLine(e)}</div><div class="m">Q change gas · E take</div>`;break;
       case 'ventcap': h=`<div class="t">Vent cap · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Bottled ${(e.acc||0).toFixed(1)} / ${CAN_KG} kg · holding ${e.outN}</div><div class="m">E take canisters</div>`;break;
@@ -2694,8 +2705,8 @@ function updateTip(){
       case 'lamp': h=`<div class="t">Mote lamp</div><div class="m">${netLine(e)}</div>`;break;
       case 'lab':{const pk=Object.entries(e.packs).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');
         h=`<div class="t">Scriptorium</div><div class="s">${e.st||''}</div><div class="m">${pk||'No packs'} · ${netLine(e)}</div><div class="m">T research · F insert packs</div>`;break;}
-      case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
-      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${S.ore[(e.y+1)*WW+e.x]} left`:''}</div>`;break;
+      case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${veinLeft(e.x,e.y+1)} left`:''}</div>`;break;
+      case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${veinLeft(e.x,e.y+1)} left`:''}</div>`;break;
       case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''}${e.qN>0?', then '+e.qN+' '+IT[e.q].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load the selected ore, stone (all of it) or coal (5) · Shift+F fill coal</div>`;break;
       case 'assembler':{const r=ASM[e.r];h=`<div class="t">Clockwork bench · ${IT[r.out].n}</div><div class="s">${e.st||''}</div><div class="m">${Object.entries(r.in).map(([k,n])=>`${IT[k].n.toLowerCase()} ${e.buf[k]||0}/${n}`).join(' · ')} · out ${e.outN}</div><div class="m">${netLine(e)}</div><div class="m">Q recipe · E take · F insert</div>`;break;}
       case 'chest':{const c=Object.entries(e.inv).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');h=`<div class="t">Chest</div><div class="m">${c||'Empty'} · E take all</div>`;break;}
@@ -2759,6 +2770,18 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.12.2',date:'2026-12-25',notes:[
+    "A drill now follows its vein down: when the block under it runs out, it draws up the ore below, so a drill in the hall works about four times as long before you must move it. Its tooltip shows the whole column.",
+    "Coal lasts twice as long in a Burner drill: a full tank of 20 coal now mines 200 ore, a little over five minutes.",
+    "Smelters heat the hall far less. The walkway past a pair of Smelters no longer reaches the 60 °C that burns.",
+    "The Steam engine makes 100 kW (was 90), so Tempered frames no longer stall one kilowatt short beside a still and a pump.",
+    "Water: the stage 5 hint now says the pool is small and points to the aquifer rock just west of the Forge. A still or Steam engine that runs dry says the same, and a hint appears.",
+    "A new hint explains dense air (1.5 bar or more): what is adding the gas, how to stop it, and when it becomes dangerous.",
+    "Placing a single Rune airlock tells you the dwarf is two blocks tall and needs a second one on top to walk through.",
+    "Stage 7 and stage 10: the Forge takes Storm cells and Lodestone hearts only from a belt, out through a Rune airlock. Carrying them in by hand is refused, as with gears in stage 2.",
+    "The Air candle releases oxygen more gently (0.12 kg a second), so one candle no longer floods a small cave with oxygen.",
+    "Worlds in progress keep working: coal already in a drill's tank counts at the old rate until you refill it.",
+  ]},
   {v:'0.12.1',date:'2026-12-25',notes:[
     "Fixed: the hall's air pressure crept up whenever fires burned, about 0.2 bar in 20 minutes. The Great Forge was topping the hall up with nitrogen each time a fire used oxygen. It now adds nitrogen only when nitrogen itself runs low, as when you bottle it.",
     "Starting a new world from the title screen no longer opens What's new over it.",

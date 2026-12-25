@@ -1,12 +1,10 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "date": "2026-12-24",
   "notes": [
-    "New: Lodestone. A sealed pocket of dead air lies about 8 blocks under the coal seam west of the Forge, floored with Lodestone vein. An Echo sensor on the hall floor shows it.",
-    "Lodestone is too hard for a pick or a blast: only a drill bites it. A Burner drill smothers down there, so it takes a Spark drill on a pylon, and a Gas pump to clear the CO₂.",
-    "A Smelter turns Lodestone ore into Lodestone ingots, and each Lodestone heart now takes four.",
-    "A Lodestone heart needs a full 120 kW at the bench, more than Mote coils give: a Steam engine or Gas engine is now part of finishing the game.",
-    "Stage 10 asks for 3 hearts instead of 5, so there is less to remake by hand.",
-    "Saves from older versions get the Lodestone pocket added when they load, unless the game is already won."
+    "A bench that cannot get the 120 kW a Lodestone heart needs now says how much the network can spare and how much is in use, and tells you to pick up machines you no longer need when an engine is already there.",
+    "While it waits, that bench draws nothing, so a Steam engine no longer burns its coal for a heart that is not being made.",
+    "Swinging a pick at Lodestone now says it is too hard and needs a Spark drill. Before, nothing happened.",
+    "A drill whose vein runs out now stops and blinks its no-ore sign. Before, it went on quarrying plain stone and filled chests with it. A drill you place on plain stone still quarries."
   ]
 }

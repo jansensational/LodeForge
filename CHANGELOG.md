@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.7.1 · 24 Dec 2026
+
+- A bench that cannot get the 120 kW a Lodestone heart needs now says how much the network can spare and how much is in use, and tells you to pick up machines you no longer need when an engine is already there.
+- While it waits, that bench draws nothing, so a Steam engine no longer burns its coal for a heart that is not being made.
+- Swinging a pick at Lodestone now says it is too hard and needs a Spark drill. Before, nothing happened.
+- A drill whose vein runs out now stops and blinks its no-ore sign. Before, it went on quarrying plain stone and filled chests with it. A drill you place on plain stone still quarries.
+
 ## v0.7.0 · 24 Dec 2026
 
 - New: Lodestone. A sealed pocket of dead air lies about 8 blocks under the coal seam west of the Forge, floored with Lodestone vein. An Echo sensor on the hall floor shows it.

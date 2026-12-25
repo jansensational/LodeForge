@@ -1068,8 +1068,8 @@ const DRILL_PER=5, DRILL_TANK=100, SMELT_TANK=80, SCOOP=5;
 // a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
 // a drill with no ore under it: its vein ran out, or it was never on ore
 const digs=t=>TP[t].ore||t===STONE; // what a drill can work: ore, or plain stone at half speed
-const noOre=e=>(e.type==='drill'||e.type==='edrill')&&!digs(tileAt(e.x,e.y+1));
-const outOfCoal=e=>(e.type==='drill'&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
+const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))||(!!e.spent&&tileAt(e.x,e.y+1)===STONE));
+const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 function accept(e,item){
   switch(e.type){
     case 'belt': case 'lift': {
@@ -1178,6 +1178,7 @@ function tickEnt(e,dt){
       e.on=false; e.np=false;
       if(!digs(bt)){e.st='No ore under it: pick it up (left mouse) and place it directly on top of ore';break;}
       const quarry=bt===STONE;
+      if(quarry&&e.spent){e.st='Vein used up: pick it up (left mouse) and place it on fresh ore';break;} // a drill placed on stone quarries it; one whose vein ran out stops
       if(e.outN>=4){e.st='Output blocked: nothing takes it';break;}
       const free=bt===COAL;
       let rate=1;
@@ -1192,7 +1193,7 @@ function tickEnt(e,dt){
       if(e.t>=DRILL_T*(el?.5:1)*(quarry?2:1)*(has('mining')?.7:1)){
         e.t=0; if(!el&&!free)e.fuel--;
         e.out=TP[bt].drop; e.outN++;
-        if(!quarry&&bt!==AQUIFER&&--S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;toast('A drill has used up its vein and now quarries plain stone. Pick it up with the left mouse button and place it on fresh ore.',true);}
+        if(!quarry&&bt!==AQUIFER&&--S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;e.spent=true;toast('A drill has used up its vein and stopped. Pick it up with the left mouse button and place it on fresh ore.',true);}
       }
       break;
     }
@@ -1219,8 +1220,13 @@ function tickEnt(e,dt){
       if(e.outN>0&&e.out!==r.out){e.st='Output full';break;}
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase();e.t=0;break;}
-      const rate=drawPower(e); if(!rate) break;
-      if(r.kw&&rate<.995){e.np=true;e.st='Needs a full '+r.kw+' kW with everything else on this network running: add a Steam engine or Gas engine';break;}
+      if(r.kw){ // a recipe with its own draw waits, drawing nothing, until the network can spare all of it
+        const n=netOf(e), other=n?Math.max(0,Math.round(n.lastDem-(e.drew?r.kw:0))):0, cap=n?Math.round(n.lastCap):0;
+        if(n&&cap<other+r.kw){e.drew=false;e.np=true;e.t=0;
+          e.st='Not enough power: this needs '+r.kw+' kW and the network can spare '+Math.max(0,cap-other)+' ('+other+' of '+cap+' kW is in use). '+(cap<r.kw?'Add a Steam engine or Gas engine':'Add an engine, or pick up machines you no longer need');break;}
+      }
+      const rate=drawPower(e); e.drew=rate>0; if(!rate) break;
+      if(r.kw&&rate<.995){e.st='Waiting for the network to reach full power';break;}
       e.on=true; e.st='Making '+IT[r.out].n.toLowerCase();
       e.t+=dt*rate;
       if(e.t>=r.t){e.t=0;for(const k in r.in)e.buf[k]-=r.in[k];e.out=r.out;e.outN+=r.n;}
@@ -1619,7 +1625,8 @@ function handleMining(dt){
   const i=ty*WW+tx, e=S.ents.get(i);
   let hard;
   if(e){if(e.type==='core'){mine=null;return;}hard=.35;}
-  else{const t=tileAt(tx,ty);if(t===AIR||!isFinite(TP[t].hard)){mine=null;return;}hard=TP[t].hard;
+  else{const t=tileAt(tx,ty);if(t===LODE&&S.time-blockedT>4){blockedT=S.time;toast('Lodestone is too hard for a pick. Place a Spark drill on top of it.');}
+    if(t===AIR||!isFinite(TP[t].hard)){mine=null;return;}hard=TP[t].hard;
     // every solid block breaks in the same time by hand: one Burner drill cycle (Deep bits speeds both).
     // Fixtures you placed (torches, doors, catwalks), mushrooms and machines still come away quickly.
     if(TP[t].solid) hard=DRILL_T*(has('mining')?.7:1);}
@@ -2527,6 +2534,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.7.1',date:'2026-12-24',notes:[
+    "A bench that cannot get the 120 kW a Lodestone heart needs now says how much the network can spare and how much is in use, and tells you to pick up machines you no longer need when an engine is already there.",
+    "While it waits, that bench draws nothing, so a Steam engine no longer burns its coal for a heart that is not being made.",
+    "Swinging a pick at Lodestone now says it is too hard and needs a Spark drill. Before, nothing happened.",
+    "A drill whose vein runs out now stops and blinks its no-ore sign. Before, it went on quarrying plain stone and filled chests with it. A drill you place on plain stone still quarries.",
+  ]},
   {v:'0.7.0',date:'2026-12-24',notes:[
     "New: Lodestone. A sealed pocket of dead air lies about 8 blocks under the coal seam west of the Forge, floored with Lodestone vein. An Echo sensor on the hall floor shows it.",
     "Lodestone is too hard for a pick or a blast: only a drill bites it. A Burner drill smothers down there, so it takes a Spark drill on a pylon, and a Gas pump to clear the CO₂.",

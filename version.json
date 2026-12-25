@@ -1,13 +1,12 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "date": "2026-12-24",
   "notes": [
-    "Machines and belts now carry the dwarf: walking onto a smelter or belt that sits over a pit no longer drops you in. Hold S to drop through.",
-    "Cutting ore by hand takes one unit, like a drill does, and the block stays until its vein is spent. Before, one swing destroyed the whole vein.",
-    "A drill placed on plain stone quarries it at half speed and never runs out, so brick no longer means cutting pits by hand. The brick hint says so.",
-    "Passing out now costs something: you wake at the Forge with less health, and a quarter of your coal, ore, stone, plates, brick and water spills on the way.",
-    "Methane matters: from 0.15 bar, smelters and burner drills burn it off with their coal, running hotter and making more CO₂. Their tooltips say when they are flaring.",
-    "A Gas pump holds 8 canisters instead of 4, and a Galvanic still takes 5 water casks at a time instead of every cask you carry.",
-    "Tooltips no longer draw over the win screen."
+    "New: Lodestone. A sealed pocket of dead air lies about 8 blocks under the coal seam west of the Forge, floored with Lodestone vein. An Echo sensor on the hall floor shows it.",
+    "Lodestone is too hard for a pick or a blast: only a drill bites it. A Burner drill smothers down there, so it takes a Spark drill on a pylon, and a Gas pump to clear the CO₂.",
+    "A Smelter turns Lodestone ore into Lodestone ingots, and each Lodestone heart now takes four.",
+    "A Lodestone heart needs a full 120 kW at the bench, more than Mote coils give: a Steam engine or Gas engine is now part of finishing the game.",
+    "Stage 10 asks for 3 hearts instead of 5, so there is less to remake by hand.",
+    "Saves from older versions get the Lodestone pocket added when they load, unless the game is already won."
   ]
 }

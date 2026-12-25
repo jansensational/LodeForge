@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.7.0 · 24 Dec 2026
+
+- New: Lodestone. A sealed pocket of dead air lies about 8 blocks under the coal seam west of the Forge, floored with Lodestone vein. An Echo sensor on the hall floor shows it.
+- Lodestone is too hard for a pick or a blast: only a drill bites it. A Burner drill smothers down there, so it takes a Spark drill on a pylon, and a Gas pump to clear the CO₂.
+- A Smelter turns Lodestone ore into Lodestone ingots, and each Lodestone heart now takes four.
+- A Lodestone heart needs a full 120 kW at the bench, more than Mote coils give: a Steam engine or Gas engine is now part of finishing the game.
+- Stage 10 asks for 3 hearts instead of 5, so there is less to remake by hand.
+- Saves from older versions get the Lodestone pocket added when they load, unless the game is already won.
+
 ## v0.6.0 · 24 Dec 2026
 
 - Machines and belts now carry the dwarf: walking onto a smelter or belt that sits over a pit no longer drops you in. Hold S to drop through.

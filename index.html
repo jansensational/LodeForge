@@ -285,7 +285,7 @@ button.ver:hover{color:var(--text)}
 // ---------- world constants ----------
 const WW = 512, WH = 256;
 const AIR=0,DIRT=1,GRASS=2,STONE=3,COAL=4,COPPER=5,IRON=6,BEDROCK=7,LOG=8,LEAF=9,PLANK=10,BRICK=11,TORCH=12,
-  VENTC=13,VENTM=14,VENTO=15,STORM=16,AQUIFER=17,SALT=18,DOOR=19,DOORO=20,CATWALK=21,AIRLOCK=22,AIRLOCKO=23,ICE=24;
+  VENTC=13,VENTM=14,VENTO=15,STORM=16,AQUIFER=17,SALT=18,DOOR=19,DOORO=20,CATWALK=21,AIRLOCK=22,AIRLOCKO=23,ICE=24,LODE=25;
 const TP = [
   {n:'Air',solid:false,hard:0,drop:null},
   {n:'Dirt',solid:true,hard:.3,drop:'dirt'},
@@ -312,6 +312,7 @@ const TP = [
   {n:'Rune airlock',solid:false,hard:Infinity,drop:null},
   {n:'Rune airlock (open)',solid:false,hard:Infinity,drop:null},
   {n:'Ice',solid:true,hard:.45,drop:null},
+  {n:'Lodestone vein',solid:true,hard:Infinity,drop:'lode_ore',ore:true}, // too hard for a pick or a blast: only a drill bites it
 ];
 // SOL: blocks gas and water. A closed door blocks gas but lets the dwarf walk through (it opens).
 const SOL = new Uint8Array(32); TP.forEach((t,i)=>SOL[i]=t.solid?1:0); SOL[DOOR]=1; SOL[AIRLOCK]=1;
@@ -332,7 +333,7 @@ const IT = {
   candle:{n:'Air candle',ent:'candle'}, charge:{n:'Blasting charge',ent:'charge'}, still:{n:'Galvanic still',ent:'still'},
   pump:{n:'Gas pump',ent:'pump'}, airvent:{n:'Air vent',ent:'airvent'}, ventcap:{n:'Vent cap',ent:'ventcap'},
   gasgen:{n:'Gas engine',ent:'gasgen'}, sensor:{n:'Echo sensor',ent:'sensor'}, planter:{n:'Glowmoss planter',ent:'planter'}, monitor:{n:'Gas monitor',ent:'monitor'}, airlock:{n:'Rune airlock',ent:'airlock'},
-  frame:{n:'Tempered frame'}, stormcell:{n:'Storm cell'}, frostcoil:{n:'Frost coil'}, heart:{n:'Lodestone heart'},
+  frame:{n:'Tempered frame'}, stormcell:{n:'Storm cell'}, frostcoil:{n:'Frost coil'}, heart:{n:'Lodestone heart'}, lode_ore:{n:'Lodestone ore'}, lode_ingot:{n:'Lodestone ingot'},
   can_o2:{n:'Oxygen canister'}, can_co2:{n:'CO₂ canister'}, can_gas:{n:'Methane canister'}, can_h2:{n:'Hydrogen canister'}, can_n2:{n:'Nitrogen canister'},
 };
 // what each item is for, shown in hotbar, pack and crafting tooltips
@@ -341,6 +342,7 @@ const DESC = {
   stone:'Building block. A Smelter turns it into brick.',
   coal:'Fuel for Burner drills, Smelters and Steam engines. F on the machine loads 5; Shift+F fills its tank. A belt can carry it in too.',
   copper_ore:'A Smelter turns it into copper plate.', iron_ore:'A Smelter turns it into iron plate.',
+  lode_ore:'Drilled from the Lodestone vein under the hall. A Smelter turns it into Lodestone ingots.', lode_ingot:'The core of a Lodestone heart: each heart takes four.',
   wood:'Stalkwood from cave mushrooms. Places as planks, and is used in crafting.',
   brick:'Building block and crafting material.',
   iron_plate:'Crafting material.', copper_plate:'Crafting material.', gear:'Crafting material.', circuit:'Crafting material.',
@@ -431,7 +433,7 @@ const TECHS = [
 const TECH = Object.fromEntries(TECHS.map(t=>[t.id,t]));
 const lockLabel = l => TECH[l] ? 'Research: '+TECH[l].n : 'Unlocked by the Great Forge';
 const ITEM_ORDER = Object.keys(IT);
-const SMELT = {iron_ore:'iron_plate', copper_ore:'copper_plate', stone:'brick'};
+const SMELT = {iron_ore:'iron_plate', copper_ore:'copper_plate', stone:'brick', lode_ore:'lode_ingot'};
 const HAND = [
   {out:'gear',n:1,in:{iron_plate:2}},
   {out:'circuit',n:1,in:{iron_plate:1,copper_plate:2}},
@@ -474,7 +476,7 @@ const ASM = [
   {out:'frame',n:1,in:{iron_plate:4,brick:2,can_o2:1},t:5,lock:'frame'},
   {out:'stormcell',n:1,in:{circuit:2,copper_plate:2,can_h2:1},t:5,lock:'stormcell'},
   {out:'frostcoil',n:1,in:{copper_plate:3,water:2,can_n2:1},t:5,lock:'frostcoil'},
-  {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1},t:8,lock:'heart'},
+  {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1,lode_ingot:4},t:8,lock:'heart',kw:120}, // kw: this recipe's own draw, and it will not run on less
 ];
 const GOALS = [
   {title:'Kindle the Great Forge', need:{iron_plate:25,copper_plate:25}, unlock:'assembler', text:'Unlocks the Clockwork bench.'},
@@ -494,7 +496,7 @@ const GOALS = [
     msg:'The vents are tamed. Clockwork benches can now make Frost coils from water and nitrogen.'},
   {title:'Cool its heart', need:{frostcoil:10}, unlock:'heart', text:'Unlocks the Lodestone heart on the Clockwork bench.',
     msg:'The Forge runs cool. One work is left: Clockwork benches can now build Lodestone hearts.'},
-  {title:'Wake the Lodestone Heart', need:{heart:5}, unlock:null, text:'Finishes the Lodeforge.'},
+  {title:'Wake the Lodestone Heart', need:{heart:3}, unlock:null, text:'Finishes the Lodeforge.'},
 ];
 const GAP=.34, DRILL_T=1.6, SMELT_T=2.0, REACH=4.5, GRAV=42, JUMP=14.2, MOVE=6.2;
 
@@ -605,6 +607,7 @@ function genWorld(seed){
   const ents=new Map();
   const core={type:'core',x:SX,y:FY-1,dir:1};
   ents.set(core.y*WW+core.x,core);
+  placeLode({tiles,ore,go,gc,gm,gh,gn,gs,wa,ic,ents,core});
   return {
     v:2, seed, tiles, ore, go, gc, gm, gh, gn, gs, wa, ic, tk, seen, vents, ents, time:0, core:{x:SX,y:FY-1},
     player:{x:SX+2.15,y:FY-1.75,vx:0,vy:0,w:.7,h:1.7,face:1,ground:false,breath:1,hp:1},
@@ -613,6 +616,17 @@ function genWorld(seed){
     sel:0, rot:1, lrot:-1, goal:0, delivered:{}, store:{}, unlocked:new Set(), won:false,
     research:{active:null,prog:{}},
   };
+}
+// The Lodestone pocket: a sealed cave of dead air about 8 blocks under the coal seam west of the Forge, floored with
+// Lodestone vein. Built into new worlds, and added to older saves that have none.
+function placeLode(W){
+  const cx=W.core.x, fy=W.core.y+1, I=(x,y)=>y*WW+x;
+  for(let y=fy+4;y<=fy+10;y++)for(let x=cx-19;x<=cx-7;x++){
+    const i=I(x,y); if(W.ents.has(i)||W.tiles[i]===BEDROCK) continue;
+    const air=y>=fy+5&&y<=fy+7&&x>=cx-18&&x<=cx-8, lode=y===fy+8&&x>=cx-17&&x<=cx-9;
+    W.tiles[i]=air?AIR:lode?LODE:STONE; W.ore[i]=lode?40:0;
+    W.go[i]=0;W.gm[i]=0;W.gh[i]=0;W.gs[i]=0;W.wa[i]=0;W.ic[i]=0;W.gc[i]=air?1:0;W.gn[i]=air?.15:0;
+  }
 }
 function kind2tile(k){return k==='c'?VENTC:k==='m'?VENTM:VENTO;}
 
@@ -1008,10 +1022,11 @@ function rebuildNets(){
   netDirty=false;
 }
 // draws power from the entity's network; returns the fraction of full speed it gets
+const kwOf=e=>(e.type==='assembler'&&ASM[e.r]&&ASM[e.r].kw)||CONSUMER[e.type];
 function drawPower(e){
   const n=netOf(e);
   if(!n){e.np=true;e.st='No power: put it inside a pylon\'s shaded area';return 0;}
-  n.dem+=CONSUMER[e.type];
+  n.dem+=kwOf(e);
   if(n.sat<=0){e.np=true;e.st='No power: add a Mote coil or fuel an engine on this network';return 0;}
   return n.sat;
 }
@@ -1205,6 +1220,7 @@ function tickEnt(e,dt){
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase();e.t=0;break;}
       const rate=drawPower(e); if(!rate) break;
+      if(r.kw&&rate<.995){e.np=true;e.st='Needs a full '+r.kw+' kW with everything else on this network running: add a Steam engine or Gas engine';break;}
       e.on=true; e.st='Making '+IT[r.out].n.toLowerCase();
       e.t+=dt*rate;
       if(e.t>=r.t){e.t=0;for(const k in r.in)e.buf[k]-=r.in[k];e.out=r.out;e.outN+=r.n;}
@@ -1507,7 +1523,7 @@ function insert(e,fill){
     if(!n){toast(have('coal')?'Its coal tank is already full':'You carry no coal');return;}
   } else n=sel?tryId(sel):0;
   if(!n){
-    const cands=e.type==='furnace'?['coal','iron_ore','copper_ore','stone']:e.type==='drill'?['coal']:e.type==='generator'?['coal','water']:e.type==='assembler'?Object.keys(ASM[e.r].in):e.type==='lab'?['survey','schematic']
+    const cands=e.type==='furnace'?['coal','iron_ore','copper_ore','lode_ore','stone']:e.type==='drill'?['coal']:e.type==='generator'?['coal','water']:e.type==='assembler'?Object.keys(ASM[e.r].in):e.type==='lab'?['survey','schematic']
       :e.type==='gasgen'?['can_gas','can_h2']:(e.type==='still'||e.type==='planter')?['water']:e.type==='airvent'?['can_o2','can_n2','water','can_co2','can_gas','can_h2']:[];
     if(sel&&cands.includes(sel)&&have(sel)){toast('It has no room for more '+IT[sel].n.toLowerCase()+' right now');return;}
     for(const c of cands){const k=tryId(c);if(k){n=k;used=c;break;}}
@@ -1619,7 +1635,7 @@ function handleMining(dt){
 
 // ---------- particles & toasts ----------
 const parts=[];
-const TILE_RGB={1:'#7a5034',2:'#4e9a7a',3:'#70747c',4:'#26262b',5:'#cf7a44',6:'#d4bfae',8:'#c9b9a0',9:'#3f9fb0',10:'#aa7642',11:'#985040',12:'#f2a03d',18:'#f3eccd',19:'#8a6038',20:'#8a6038',24:'#cfeaf8'};
+const TILE_RGB={1:'#7a5034',2:'#4e9a7a',3:'#70747c',4:'#26262b',5:'#cf7a44',6:'#d4bfae',8:'#c9b9a0',9:'#3f9fb0',10:'#aa7642',11:'#985040',12:'#f2a03d',18:'#f3eccd',19:'#8a6038',20:'#8a6038',24:'#cfeaf8',25:'#9e84ec'};
 function burst(tx,ty,t){
   const col=TILE_RGB[t]||'#888';
   for(let k=0;k<8;k++) parts.push({x:tx+.5,y:ty+.5,vx:(Math.random()-.5)*6,vy:-Math.random()*6,life:.5+Math.random()*.3,col});
@@ -1669,6 +1685,7 @@ function makeTex(t,v){
     case COAL: base(108,111,118,20); blobs(34,34,40,5,40); break;
     case COPPER: base(108,111,118,20); blobs(206,118,62,5,40); break;
     case IRON: base(108,111,118,20); blobs(212,186,164,5,30); break;
+    case LODE: base(58,54,84,18); blobs(158,132,236,5,34); break;
     case BEDROCK: base(42,40,48,30); break;
     case LOG: for(let y=0;y<16;y++)for(let x=0;x<16;x++){const s=(x===6||x===10)?-20:0;const k=(n(x,y)-.5)*14+s;
         if(x<4||x>11) set(x,y,0,0,0,0); else set(x,y,clamp(200+k,0,255),clamp(186+k,0,255),clamp(160+k,0,255));} break;
@@ -1685,7 +1702,7 @@ function makeTex(t,v){
   }
   g.putImageData(img,0,0); return c;
 }
-function buildTextures(){for(const t of [DIRT,GRASS,STONE,COAL,COPPER,IRON,BEDROCK,LOG,LEAF,PLANK,BRICK,VENTC,VENTM,VENTO,STORM,AQUIFER,SALT,ICE,99]){TEX[t]=[];for(let v=0;v<4;v++)TEX[t].push(makeTex(t,v));}}
+function buildTextures(){for(const t of [DIRT,GRASS,STONE,COAL,COPPER,IRON,BEDROCK,LOG,LEAF,PLANK,BRICK,VENTC,VENTM,VENTO,STORM,AQUIFER,SALT,ICE,LODE,99]){TEX[t]=[];for(let v=0;v<4;v++)TEX[t].push(makeTex(t,v));}}
 
 // ---------- drawing primitives ----------
 function arrow(g,px,py,s,dir){
@@ -1936,6 +1953,8 @@ function drawItem(g,id,x,y,s){
       g.fillStyle='#5b5d66';g.fillRect(x+6*u,y+5*u,2*u,1*u);g.fillRect(x+10*u,y+7*u,1*u,1*u);return;
     case 'copper_ore': rock(g,x,y,u,'#df8448');return;
     case 'iron_ore': rock(g,x,y,u,'#e2cdb8');return;
+    case 'lode_ore': rock(g,x,y,u,'#9e84ec');return;
+    case 'lode_ingot': plate(g,x,y,u,'#b9a8ff','#5b489f');return;
     case 'iron_plate': plate(g,x,y,u,'#c7ced6','#848d98');return;
     case 'copper_plate': plate(g,x,y,u,'#e58a4c','#9a4f27');return;
     case 'gear':{g.save();g.translate(x+8*u,y+8*u);g.fillStyle='#98a2ad';
@@ -2311,7 +2330,11 @@ function nextHint(){
   if(S.goal===6) return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on a Clockwork bench (<b>Q</b>). Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
   if(S.goal===8) return '<b>Frost coils</b> take 3 copper plates, 2 water casks and 1 nitrogen canister on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end.';
-  if(S.goal===9) return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells and 1 Frost coil on a Clockwork bench (<b>Q</b>). Five hearts need 10 cores, 10 frames, 10 cells and 5 coils: keep every line you built running.';
+  if(S.goal===9){
+    if(!(have('lode_ore')||have('lode_ingot')||[...S.ents.values()].some(e=>e.type==='assembler'&&(e.buf.lode_ingot||0)>0)))
+      return '<b>Lodestone</b> lies in a sealed pocket about 8 blocks under the <b>coal seam</b> west of the Forge: an <b>Echo sensor</b> on the hall floor there shows it. Dig a shaft down beside the seam. Only a drill bites Lodestone, and the pocket holds dead air, so a Burner drill smothers and you cannot breathe: research <b>Spark drills</b> and run a pylon down the shaft, and pump the CO₂ out with a Gas pump before you stay long. A Smelter turns the ore into ingots.';
+    return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells, 1 Frost coil and 4 Lodestone ingots on a Clockwork bench (<b>Q</b>). Three hearts need 6 cores, 6 frames, 6 cells, 3 coils and 12 ingots. The bench needs a full <b>120 kW</b> for a heart, more than Mote coils give: alongside your coils, build a <b>Steam engine</b> (90 kW from coal and water) or research <b>Gas engines</b> (110 kW from methane or hydrogen canisters).';
+  }
   // --- optional systems, most useful first ---
   if(S.goal>=1&&!S.madeCatwalk&&p.stuffyT!==undefined) return '<b>CO₂ pools on the floor.</b> Build <b>Catwalks</b> (Tab) to walk above it: gas flows through the grating. Jump up through them; hold <b>S</b> to drop down. <b>Stone doors</b> seal rooms and open as you pass.';
   if(S.madeDoor&&!types.has('airlock')&&S.goal>=1) return '<b>Doors leak</b> while you stand in them. Research <b>Rune airlocks</b> (T): powered doors you can walk through that never let gas through.';
@@ -2456,7 +2479,7 @@ function updateTip(){
         h=`<div class="t">${VENT_N[v.k]}</div><div class="s">${v.act?(v.cap?'Erupting into a vent cap':v.blk?'Erupting, but held back by the pressure of the air above it':'Erupting')+' · '+Math.ceil(v.on-v.t)+' s left':'Dormant · erupts in '+Math.ceil(v.off-v.t)+' s'}</div>
           <div class="m">${v.rate} kg/s of ${GAS_N[v.k].toLowerCase()} for ${v.on} s, then rests ${v.off} s · about ${avg.toFixed(2)} kg/s on average</div><div class="m">A Vent cap on top draws out 2½ times as much and bottles it</div>`;}
     }
-    else if(t!==AIR&&SOL[t]){h=`<div class="t">${TP[t].n}</div>`;if(t===ICE)h+=`<div class="m">${Math.round(S.tk[i])} °C · melts above 0 °C${S.tk[i]>0?' (melting now)':''} · mine it for a water cask</div>`;else if(t===DOOR)h+=`<div class="m">Blocks gas while shut, but leaks while you stand in it. A powered Rune airlock never leaks.</div>`;else if(t===AQUIFER)h+=`<div class="m">A drill on top pulls endless water casks</div>`;else if(t===STORM)h+=`<div class="m">Spark motes gather here. A Mote coil on top harvests them</div>`;else if(TP[t].ore)h+=`<div class="m">${S.ore[i]} units · a drill or your pick takes one at a time</div>`;}
+    else if(t!==AIR&&SOL[t]){h=`<div class="t">${TP[t].n}</div>`;if(t===ICE)h+=`<div class="m">${Math.round(S.tk[i])} °C · melts above 0 °C${S.tk[i]>0?' (melting now)':''} · mine it for a water cask</div>`;else if(t===DOOR)h+=`<div class="m">Blocks gas while shut, but leaks while you stand in it. A powered Rune airlock never leaks.</div>`;else if(t===AQUIFER)h+=`<div class="m">A drill on top pulls endless water casks</div>`;else if(t===STORM)h+=`<div class="m">Spark motes gather here. A Mote coil on top harvests them</div>`;else if(t===LODE)h+=`<div class="m">${S.ore[i]} units · too hard for a pick: only a drill bites it</div>`;else if(TP[t].ore)h+=`<div class="m">${S.ore[i]} units · a drill or your pick takes one at a time</div>`;}
     else {
       const P=pres(i), o=pp(S.go,i), w=S.wa[i], T=S.tk[i];
       h=`<div class="t">${t===AIR?(w>.5?'Water':'Air'):TP[t].n}</div>`;
@@ -2504,6 +2527,14 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.7.0',date:'2026-12-24',notes:[
+    "New: Lodestone. A sealed pocket of dead air lies about 8 blocks under the coal seam west of the Forge, floored with Lodestone vein. An Echo sensor on the hall floor shows it.",
+    "Lodestone is too hard for a pick or a blast: only a drill bites it. A Burner drill smothers down there, so it takes a Spark drill on a pylon, and a Gas pump to clear the CO₂.",
+    "A Smelter turns Lodestone ore into Lodestone ingots, and each Lodestone heart now takes four.",
+    "A Lodestone heart needs a full 120 kW at the bench, more than Mote coils give: a Steam engine or Gas engine is now part of finishing the game.",
+    "Stage 10 asks for 3 hearts instead of 5, so there is less to remake by hand.",
+    "Saves from older versions get the Lodestone pocket added when they load, unless the game is already won.",
+  ]},
   {v:'0.6.0',date:'2026-12-24',notes:[
     "Machines and belts now carry the dwarf: walking onto a smelter or belt that sits over a pit no longer drops you in. Hold S to drop through.",
     "Cutting ore by hand takes one unit, like a drill does, and the block stays until its vein is spent. Before, one swing destroyed the whole vein.",
@@ -2772,11 +2803,13 @@ function deserialize(d){
   const hotbar=Array.from({length:9},(_,k)=>Array.isArray(d.hotbar)&&isItem(d.hotbar[k])?d.hotbar[k]:null);
   const core=d.core&&typeof d.core==='object'?{x:int(d.core.x,WW>>1),y:int(d.core.y,117)}:{x:WW>>1,y:117};
   const R=d.research&&typeof d.research==='object'?d.research:{};
-  return {v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
+  const W={v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
     vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
     ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
     goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),
     research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
+  if(!W.won&&!W.tiles.includes(LODE)) placeLode(W); // saves from before v0.7 have no Lodestone
+  return W;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(serialize()));}catch(err){}}
 

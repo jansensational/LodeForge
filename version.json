@@ -1,11 +1,11 @@
 {
-  "version": "0.9.0",
-  "date": "2026-12-24",
+  "version": "0.9.1",
+  "date": "2026-12-25",
   "notes": [
-    "A Lodestone heart now sets only in a forging room: a sealed room filled with nitrogen at 2 bar and at least 85% nitrogen. A bench out in the hall will not make one.",
-    "The room needs a powered Gas monitor inside to read it, and the bench tells you what the monitor finds: open space, too little pressure or too little nitrogen.",
-    "Fill the room from an Air vent fed nitrogen canisters. A Rune airlock two high keeps the pressure in when you walk through; a plain door lets it out each time.",
-    "Build the room a few steps from the Great Forge: the Forge's flue bleeds pressure right beside it.",
-    "Walking through a sealed airlock no longer flashes a no-oxygen warning."
+    "The dwarf's breathing uses a third as much air. A small sealed room now stays workable for about two and a half minutes before it turns stuffy; before, it turned poisonous in half a minute.",
+    "The Great Forge draws nitrogen up from the deep when the hall's air has been thinned, by bottling nitrogen or by opening and pumping out a dead pocket. The hall settles back to about 1 bar over a few minutes.",
+    "A Gas pump set to nitrogen keeps working down to 0.5 bar of nitrogen; it used to stop at 0.6.",
+    "An Air vent will not take canisters while a Gas monitor reads its spot as open space, so nitrogen is not wasted on a room that still leaks. Shift+F releases it anyway.",
+    "The forging-room hint now says to build it roomy and step out when the air turns stuffy."
   ]
 }

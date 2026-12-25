@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.9.1 · 25 Dec 2026
+
+- The dwarf's breathing uses a third as much air. A small sealed room now stays workable for about two and a half minutes before it turns stuffy; before, it turned poisonous in half a minute.
+- The Great Forge draws nitrogen up from the deep when the hall's air has been thinned, by bottling nitrogen or by opening and pumping out a dead pocket. The hall settles back to about 1 bar over a few minutes.
+- A Gas pump set to nitrogen keeps working down to 0.5 bar of nitrogen; it used to stop at 0.6.
+- An Air vent will not take canisters while a Gas monitor reads its spot as open space, so nitrogen is not wasted on a room that still leaks. Shift+F releases it anyway.
+- The forging-room hint now says to build it roomy and step out when the air turns stuffy.
+
 ## v0.9.0 · 24 Dec 2026
 
 - A Lodestone heart now sets only in a forging room: a sealed room filled with nitrogen at 2 bar and at least 85% nitrogen. A bench out in the hall will not make one.

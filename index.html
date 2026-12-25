@@ -1313,7 +1313,7 @@ function tickEnt(e,dt){
       // oxygen and nitrogen are the air itself: the pump will not thin a room below 0.8 bar, so it cannot suffocate the hall
       if((e.f==='o'||e.f==='n')&&pres(e.y*WW+e.x)<.8){e.st='Air too thin here to bottle';break;}
       // ...and it leaves a floor of each: other gases drifting in can hold the pressure up while the nitrogen or oxygen itself runs out
-      if(e.f==='n'&&pp(S.gn,e.y*WW+e.x)<.6){e.st='Too little nitrogen left here: the pump waits for the air to mix back';break;}
+      if(e.f==='n'&&pp(S.gn,e.y*WW+e.x)<.5){e.st='Too little nitrogen left here: the pump waits for the air to mix back';break;}
       if(e.f==='o'&&pp(S.go,e.y*WW+e.x)<.18){e.st='Too little oxygen left here: the pump waits for the air to mix back';break;}
       const rate=drawPower(e); if(!rate) break;
       const want=(e.f==='w'?.3:1)*dt*rate, got=takeGas(e.x,e.y,e.f,want,1);
@@ -1542,6 +1542,10 @@ function insert(e,fill){
     return;
   }
   // coal goes in a scoop at a time so one press cannot empty your pack into one machine; Shift+F fills the tank
+  if(e.type==='airvent'){ // a Gas monitor that reads this spot as open space means the gas would just drift away
+    let leak=false; for(const [m,cells] of monCells) if(cells.has(e.y*WW+e.x)&&m.room){leak=m.room.open;if(!leak)break;}
+    if(leak&&!fill){toast('The Gas monitor reads open space here, so gas released now would drift away. Seal the room first, or hold Shift with F to release it anyway.');return;}
+  }
   const tryId=id=>{const lim=id==='coal'&&!fill?SCOOP:50;let n=0;while(have(id)&&n<lim&&accept(e,id)){takeInv(id,1);n++;}return n;};
   const sel=S.hotbar[S.sel];
   if(e.type==='drill'&&noOre(e)){toast('This drill has no ore under it, so coal would be wasted. Pick it up (left mouse) and place it on ore.');return;}
@@ -2374,7 +2378,7 @@ function nextHint(){
       return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂: a Gas pump clears it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
     const hb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='heart');
     if(!hb.length||hb.every(b=>forgeRoom(b)))
-      return '<b>A heart sets only in a forging room:</b> sealed, and filled with nitrogen at '+ROOM_P+' bar. Build a small room of blocks a few steps from the Forge (the Forge\'s flue bleeds pressure beside it) with a <b>Rune airlock</b> two high for a door, so no air escapes when you walk through. Inside it put the Clockwork bench, a <b>Gas monitor</b> to read the room, and an <b>Air vent</b>: feed the vent <b>nitrogen canisters</b> (<b>F</b>) until the monitor shows '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'% nitrogen. Airlocks and monitors are research (<b>T</b>) and need a pylon.';
+      return '<b>A heart sets only in a forging room:</b> sealed, and filled with nitrogen at '+ROOM_P+' bar. Build a small room of blocks a few steps from the Forge (the Forge\'s flue bleeds pressure beside it) with a <b>Rune airlock</b> two high for a door, so no air escapes when you walk through. Inside it put the Clockwork bench, a <b>Gas monitor</b> to read the room, and an <b>Air vent</b>: feed the vent <b>nitrogen canisters</b> (<b>F</b>) until the monitor shows '+ROOM_P+' bar and '+Math.round(ROOM_N*100)+'% nitrogen. Your own breath slowly fouls a sealed room: build it roomy and step out when the air turns stuffy. Airlocks and monitors are research (<b>T</b>) and need a pylon.';
     return '<b>Lodestone hearts</b> take 2 Rune cores, 2 Tempered frames, 2 Storm cells, 1 Frost coil and 4 Lodestone ingots on the bench in your forging room (<b>Q</b>). Three hearts need 6 cores, 6 frames, 6 cells, 3 coils and 12 ingots. The bench needs a full <b>120 kW</b> for a heart, more than Mote coils give: alongside your coils, build a <b>Steam engine</b> (90 kW from coal and water) or research <b>Gas engines</b> (110 kW from methane or hydrogen canisters). Carry the hearts to the Forge and press <b>F</b>.';
   }
   // --- optional systems, most useful first ---
@@ -2569,6 +2573,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.9.1',date:'2026-12-25',notes:[
+    "The dwarf's breathing uses a third as much air. A small sealed room now stays workable for about two and a half minutes before it turns stuffy; before, it turned poisonous in half a minute.",
+    "The Great Forge draws nitrogen up from the deep when the hall's air has been thinned, by bottling nitrogen or by opening and pumping out a dead pocket. The hall settles back to about 1 bar over a few minutes.",
+    "A Gas pump set to nitrogen keeps working down to 0.5 bar of nitrogen; it used to stop at 0.6.",
+    "An Air vent will not take canisters while a Gas monitor reads its spot as open space, so nitrogen is not wasted on a room that still leaks. Shift+F releases it anyway.",
+    "The forging-room hint now says to build it roomy and step out when the air turns stuffy.",
+  ]},
   {v:'0.9.0',date:'2026-12-24',notes:[
     "A Lodestone heart now sets only in a forging room: a sealed room filled with nitrogen at 2 bar and at least 85% nitrogen. A bench out in the hall will not make one.",
     "The room needs a powered Gas monitor inside to read it, and the bench tells you what the monitor finds: open space, too little pressure or too little nitrogen.",
@@ -3058,6 +3069,7 @@ let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
 // CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
 // from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
+const FORGE_N2=.4; // kg of nitrogen a second, at most
 const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.1; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
 const co2Drain=c=>clamp((c-.06)/.14,.25,1);
 function airProblem(i){
@@ -3072,6 +3084,7 @@ function airProblem(i){
 }
 const breathable=i=>!airProblem(i);
 const AIR_WARN={'Scorching heat':'This air is 60 °C or hotter and is burning you. Get out of the heat. Hot air rises, so try lower down.','Underwater':'You are underwater. Hold your breath and swim up.','Crushing pressure':'Crushing pressure (4 bar or more) is hurting you. Get out of here.','Oxygen too rich: toxic':'Oxygen above 1.6 bar is toxic. Hold your breath and get back to normal air.','CO₂ poisoning':'CO₂ above 0.1 bar is poisoning you, faster the more there is. It sinks: climb above it or walk away from your fires. The air by the Great Forge stays clean.','Not enough oxygen':'Not enough oxygen to breathe. You can hold your breath for about 45 seconds.'};
+const BREATH=.004; // kg of oxygen a second the dwarf turns into CO2: slow enough to work a few minutes in a small sealed room
 function breathe(dt){
   const p=S.player, hx=Math.floor(p.x+p.w/2), hy=Math.floor(p.y+.35), i=hy*WW+hx;
   // inside a sealed airlock the head is in the rune seal, not in air: the dwarf simply holds the last breath for that step
@@ -3084,7 +3097,7 @@ function breathe(dt){
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
   if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+20)/20;
   if(ok){
-    const got=takeGas(hx,hy,'o',.012*dt,0); addGas(hx,hy,'c',got);
+    const got=takeGas(hx,hy,'o',BREATH*dt,0); addGas(hx,hy,'c',got);
     p.breath=Math.min(1,p.breath+dt*.3); p.hp=Math.min(1,p.hp+dt*.03);
   } else {
     p.breath=Math.max(0,p.breath-dt/45*(prob==='CO₂ poisoning'?co2Drain(co2):1));
@@ -3108,6 +3121,9 @@ function update(dt){
   // The Forge breathes oxygen only while the air around it is short of it: full rate below 0.19 bar, tapering to
   // nothing at FORGE_O2_FULL. It tops the hall up to normal air and stops, so an idle hall does not pressurise.
   addGas(S.core.x,S.core.y-1,'o',FORGE_O2*clamp((FORGE_O2_FULL-localO2(S.core.x,S.core.y-1))/.03,0,1)*dt);
+  // ...and it draws nitrogen up from the deep when the hall has been thinned (by bottling it, or by opening a pocket
+  // of dead air and pumping that out), so the hall settles back to ordinary air at about 1 bar
+  { const cx=S.core.x, cy=S.core.y-1; if(gasOpen(cx,cy)){const P=pres(cy*WW+cx); if(P<.98) addGas(cx,cy,'n',FORGE_N2*clamp((.98-P)/.05,0,1)*dt);} }
   takeGas(S.core.x,S.core.y,'c',FLUE*dt,5); // and its flue draws CO2 from around its base, so the air beside it stays clean
   // the flue is also the hall's safety valve: above 1.3 bar it bleeds air of every kind up the chimney, faster the
   // higher the pressure, so a hall that something has pumped up (an Air spring, a Galvanic still) settles again

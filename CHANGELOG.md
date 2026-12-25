@@ -4,6 +4,18 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.11.0 · 25 Dec 2026
+
+- New: a title screen when the game opens, with Continue or Begin, New world and a sound switch. The world stands still behind it until you start.
+- New: sound. Digging, placing, crafting, loading, deliveries, research, stage fanfares, blasts and air warnings all have sounds. M or the Pack's Sound button turns them off.
+- Clockwork benches hold parts for 12 crafts and 20 finished pieces, three times as much as before.
+- One press of F on a bench now loads every part its recipe uses, and says what is still missing.
+- A powered Rune airlock hands items straight through: a belt or machine pushing into it feeds whatever stands on the far side. A line can now run into and out of a sealed room without letting air through.
+- Stage 2: the Forge takes gears and rune circuits only from a machine, a bench beside it or a belt ending at it, so the stage teaches the bench.
+- A belt or lift pushing into something that will never take its load now says it is jammed, and its tooltip says why.
+- Holding a pylon shows whether it will link to another; holding a powered machine shows whether the spot has power.
+- A full bench passing spare parts on to the Forge now tells you so from time to time.
+
 ## v0.10.1 · 25 Dec 2026
 
 - A Steam engine that burns its last coal or boils dry, and a Gas engine that burns its last canister, now say so when they stop. Before, they stopped silently.

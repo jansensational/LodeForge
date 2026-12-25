@@ -137,6 +137,13 @@ button.ver:hover{color:var(--text)}
 #autoNote{flex-basis:100%}
 #danger .warn{background:var(--bad);color:#1a0705;border:0;border-radius:3px;padding:3px 8px;cursor:pointer;font-weight:600}
 
+#title{position:fixed;inset:0;display:grid;place-items:center;z-index:30;padding:16px;background:radial-gradient(ellipse at 50% 38%,rgba(120,62,18,.42),rgba(5,6,8,.93) 62%)}
+#title .card{width:min(520px,100%);text-align:center;padding:26px 24px;box-sizing:border-box}
+#title h1{font-size:54px;line-height:1;margin:6px 0 10px;color:var(--ember);letter-spacing:.02em;text-shadow:0 0 28px rgba(242,160,61,.45)}
+#title .lead{font-size:15px;line-height:1.45;margin:0 0 8px}
+#title .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+#title #titleGo{background:var(--ember);color:#1b1206;border:0;border-radius:4px;padding:10px 26px;font-weight:700;font-size:15px;cursor:pointer}
+#title .keys{display:flex;gap:6px 14px;justify-content:center;flex-wrap:wrap;margin:4px 0 12px}
 #win{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:rgba(5,6,8,.6);padding:16px}
 #win .card{max-width:420px;text-align:center;padding:22px}
 #win h2{font-size:30px;color:var(--ember)}
@@ -194,6 +201,7 @@ button.ver:hover{color:var(--text)}
     <div class="row"><span>Fill a machine’s coal</span><kbd>Shift+F</kbd></div>
     <div class="row"><span>Recipe · pump gas</span><kbd>Q</kbd></div>
     <div class="row"><span>Pack &amp; crafting</span><kbd>Tab / C</kbd></div>
+    <div class="row"><span>Sound on · off</span><kbd>M</kbd></div>
     <div class="row"><span>Research</span><kbd>T</kbd></div>
     <div class="row"><span>Gas / heat view</span><kbd>G</kbd></div>
     <div class="row"><span>Drop off catwalk</span><kbd>S</kbd></div>
@@ -230,13 +238,24 @@ button.ver:hover{color:var(--text)}
     <div id="newsList"></div>
   </div>
 </div>
+<div id="title" hidden>
+  <div class="card" role="dialog" aria-label="Lodeforge">
+    <div class="eyebrow">A dwarven factory, deep underground</div>
+    <h1>Lodeforge</h1>
+    <p class="lead">Dig ore, smelt it, and keep your fires breathing. Ten works wake the Great Forge.</p>
+    <p class="small" id="titleState"></p>
+    <div class="btns"><button id="titleGo">Begin</button><button class="ghost" id="titleNew" hidden>New world</button><button class="ghost" id="titleSnd">Sound: on</button></div>
+    <div class="keys small"><span><kbd>A D</kbd> move</span><span><kbd>Space</kbd> jump</span><span><kbd>Left mouse</kbd> dig</span><span><kbd>Right mouse</kbd> place</span><span><kbd>Tab</kbd> pack</span><span><kbd>T</kbd> research</span></div>
+    <p class="small"><span id="titleVer"></span> · Your world saves in this browser by itself. Press <kbd>Enter</kbd> to play.</p>
+  </div>
+</div>
 <div id="tip" hidden></div>
 
 <div id="pack" hidden>
   <div class="card" role="dialog" aria-label="Pack and crafting">
     <div class="head">
       <div><div class="eyebrow">Pack <span class="ver" id="verPack"></span></div><div class="small">Click an item to put it in the selected hotbar slot.</div></div>
-      <div id="danger"><button class="ghost" id="fbBtn">Feedback</button><button class="ghost" id="newsBtn">What’s new</button><button class="ghost" id="newWorld">New world</button><button class="ghost" id="closePack">Close · Tab</button></div>
+      <div id="danger"><button class="ghost" id="sndBtn">Sound: on</button><button class="ghost" id="fbBtn">Feedback</button><button class="ghost" id="newsBtn">What’s new</button><button class="ghost" id="newWorld">New world</button><button class="ghost" id="closePack">Close · Tab</button></div>
     </div>
     <div id="worldFile">
       <span class="eyebrow">World file</span>
@@ -1088,6 +1107,7 @@ const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))|
 const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
+const BENCH_BUF=12, BENCH_OUT=20; // a bench holds parts for 12 crafts and 20 finished pieces
 function accept(e,item){
   switch(e.type){
     case 'belt': case 'lift': {
@@ -1117,7 +1137,7 @@ function accept(e,item){
       return false;
     case 'assembler': {
       const r=ASM[e.r], need=r.in[item];
-      if(need&&(e.buf[item]||0)<need*4){e.buf[item]=(e.buf[item]||0)+1;return true;}
+      if(need&&(e.buf[item]||0)<need*BENCH_BUF){e.buf[item]=(e.buf[item]||0)+1;return true;}
       return false;
     }
     case 'chest': {
@@ -1143,16 +1163,37 @@ function accept(e,item){
 // A belt ending at a Clockwork bench: anything the bench's recipe does not use is handed straight on to whatever
 // stands at the bench's output side (the Forge, a chest, another belt), so one stray plate cannot jam the line.
 // Parts the recipe does use still wait their turn. One hop only, and never into a second bench.
+// A powered Rune airlock hands items straight through: a belt or machine pushing into it feeds whatever stands on its far side,
+// so a line can run into and out of a sealed room without letting any air through.
+function throughLock(lock,dir){return lock.on?entAt(lock.x+dir,lock.y):null;}
+let jamT=-99, passT=-999;
+const machineName=t=>t.type==='core'?'Great Forge':(IT[t.type]?IT[t.type].n:t.type);
+function canEver(t,item){
+  switch(t.type){
+    case 'belt': case 'lift': case 'chest': case 'core': case 'assembler': return true;
+    case 'furnace': return item==='coal'||(!!SMELT[item]&&item!==HEAVY);
+    case 'drill': return item==='coal';
+    case 'generator': return item==='coal'||item==='water';
+    case 'gasgen': return item==='can_gas'||item==='can_h2';
+    case 'still': case 'planter': return item==='water';
+    case 'airvent': return !!CAN_GAS[item]||item==='water';
+    case 'lab': return item==='survey'||item==='schematic';
+    case 'airlock': return true;
+  }
+  return false;
+}
 function passBench(b,item){
   if(b.type!=='assembler') return false;
   // an ingredient the bench is full of passes on only while the bench is stuck waiting for a different one,
   // so a belt carrying two ingredients cannot jam itself; a bench that is working still holds the belt back
   const r=ASM[b.r]; if(r.in[item]&&!Object.keys(r.in).some(k=>(b.buf[k]||0)<r.in[k])) return false;
   const n=entAt(b.x+b.dir,b.y);
-  return !!(n&&n!==b&&n.type!=='assembler'&&accept(n,item));
+  const ok=!!(n&&n!==b&&n.type!=='assembler'&&accept(n,item));
+  if(ok&&n.type==='core'&&S.time-passT>240){passT=S.time;toast('A full bench is passing spare '+IT[item].n.toLowerCase()+' on to the Great Forge, which keeps it for you (E on the Forge takes it back).');}
+  return ok;
 }
 function pushOut(e){
-  if(e.outN>0){const t=entAt(e.x+e.dir,e.y);if(t&&accept(t,e.out)){e.outN--;if(!e.outN&&e.type!=='furnace')e.out=e.out;}
+  if(e.outN>0){let t=entAt(e.x+e.dir,e.y);if(t&&t.type==='airlock')t=throughLock(t,e.dir);if(t&&accept(t,e.out)){e.outN--;if(!e.outN&&e.type!=='furnace')e.out=e.out;}
     // a Gas pump with nothing at its arrow drops its canisters into the machine or belt directly below it
     else if(e.type==='pump'){const d=entAt(e.x,e.y+1);if(d&&d!==e&&accept(d,e.out))e.outN--;}}
 }
@@ -1174,7 +1215,7 @@ function explode(e){
   addGas(cx,cy,'c',.8,400);
   for(let k=0;k<26;k++) parts.push({x:cx+.5,y:cy+.5,vx:(Math.random()-.5)*16,vy:-Math.random()*13,life:.5+Math.random()*.5,col:k%3?'#f2a03d':'#ffe9b0'});
   for(let k=0;k<6;k++) puff(cx+.5+(Math.random()-.5)*2,cy+.5,'c');
-  blastFlash=1;
+  blastFlash=1; sfx('boom');
   const p=S.player, d=Math.hypot(p.x+p.w/2-(cx+.5),p.y+p.h/2-(cy+.5));
   if(d<BLAST_HURT){ p.hp-=.8*(1-d/BLAST_HURT); p.vx+=(p.x+p.w/2>cx+.5?1:-1)*9*(1-d/BLAST_HURT); p.vy-=6*(1-d/BLAST_HURT); toast('The blast caught you. Stand at least '+BLAST_HURT+' tiles back.'); }
   else toast('Blast: '+gone+' block'+(gone===1?'':'s')+' destroyed'+(ore?', '+ore+' of them ore':'')+'. Nothing to salvage.');
@@ -1189,9 +1230,15 @@ function tickEnt(e,dt){
         if(lim>its[k].p) its[k].p=Math.min(its[k].p+v*dt,lim);
       }
       if(its.length&&its[0].p>=1){
-        const t=e.type==='belt'?entAt(e.x+e.dir,e.y):entAt(e.x,e.y+e.dir);
-        if(t&&(accept(t,its[0].item)||passBench(t,its[0].item))) its.shift();
-      }
+        let t=e.type==='belt'?entAt(e.x+e.dir,e.y):entAt(e.x,e.y+e.dir);
+        if(t&&t.type==='airlock'&&e.type==='belt') t=throughLock(t,e.dir);
+        if(t&&(accept(t,its[0].item)||passBench(t,its[0].item))){its.shift();e.blk=0;e.jam=null;}
+        else if(t&&!canEver(t,its[0].item)){ // the thing ahead will never take this: say so, rather than sit there silently
+          e.blk=(e.blk||0)+dt;
+          if(e.blk>5){e.jam=machineName(t)+' will not take '+IT[its[0].item].n.toLowerCase();
+            if(S.time-jamT>45){jamT=S.time;toast('A '+(e.type==='belt'?'belt':'lift')+' is jammed: the '+e.jam+'. Point it at a belt, chest, bench or the machine that uses it.',true);}}
+        } else {e.blk=0;e.jam=null;}
+      } else if(!its.length){e.blk=0;e.jam=null;}
       break;
     }
     case 'drill': case 'edrill': {
@@ -1239,7 +1286,7 @@ function tickEnt(e,dt){
     case 'assembler': {
       pushOut(e);
       const r=ASM[e.r]; e.on=false; e.np=false;
-      if(e.outN>=10){e.st='Output full';break;}
+      if(e.outN>=BENCH_OUT){e.st='Output full';break;}
       if(e.outN>0&&e.out!==r.out){e.st='Output full';break;}
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase();e.t=0;break;}
@@ -1432,7 +1479,7 @@ function entContents(e){
 function checkGoal(){
   const g=GOALS[S.goal]; if(!g) return;
   for(const k in g.need) if((S.delivered[k]||0)<g.need[k]) return;
-  S.goal++; S.delivered={};
+  S.goal++; S.delivered={}; sfx('stage');
   const ng=GOALS[S.goal]; // the new stage takes what it needs from the Forge's store
   if(ng) for(const k in ng.need){const u=Math.min(S.store[k]||0,ng.need[k]);if(u>0){S.delivered[k]=u;S.store[k]-=u;if(!S.store[k])delete S.store[k];}}
   if(g.unlock){S.unlocked.add(g.unlock);}
@@ -1474,7 +1521,7 @@ function hasSupport(tx,ty){
 }
 function breakTile(tx,ty){
   const i=ty*WW+tx, t=S.tiles[i];
-  burst(tx,ty,t);
+  burst(tx,ty,t); sfx('break');
   if(t===LOG){ // fell the whole tree
     const stack=[[tx,ty]],seen=new Set();let wood=0,n=0;
     while(stack.length&&n<80){
@@ -1499,7 +1546,7 @@ function removeEnt(e){
   const c=entContents(e);
   S.ents.delete(e.y*WW+e.x); netDirty=true;
   if(e.type==='airlock') S.tiles[e.y*WW+e.x]=AIR;
-  addInv(e.type,1);
+  addInv(e.type,1); sfx('pick');
   for(const k in c){if(k===HEAVY){toast('The Lodestone ore it held was too heavy to carry and is left in the rubble.');continue;}addInv(k,c[k]);}
   burst(e.x,e.y,STONE);
 }
@@ -1520,7 +1567,7 @@ function tryPlace(tx,ty){
     S.ents.set(i,makeEnt(it.ent,tx,ty,it.ent==='lift'?S.lrot:NODIR.has(it.ent)?1:S.rot)); netDirty=true;
     if(it.ent==='airlock'){displaceGas(tx,ty);S.tiles[i]=AIRLOCK;}
   }
-  takeInv(id,1); return true;
+  takeInv(id,1); sfx('place'); return true;
 }
 function collect(e){
   let got={};
@@ -1536,6 +1583,7 @@ function collect(e){
 function insert(e,fill){
   if(e.type==='core'){
     const g=GOALS[S.goal]; if(!g){toast('The Forge is complete.');return;}
+    if(S.goal===1&&(have('gear')||have('circuit'))){toast('The Forge wants to see motion: in this stage it takes gears and rune circuits only from a machine. Stand a Clockwork bench beside the Forge with its arrow pointing in, or end a belt at the Forge.',true);return;}
     let total=0;
     for(const k in g.need){
       const n=Math.min(have(k),g.need[k]-(S.delivered[k]||0));
@@ -1552,6 +1600,12 @@ function insert(e,fill){
     if(leak&&!fill){toast('The Gas monitor reads open space here, so gas released now would drift away. Seal the room first, or hold Shift with F to release it anyway.');return;}
   }
   const tryId=id=>{const lim=id==='coal'&&!fill?SCOOP:50;let n=0;while(have(id)&&n<lim&&accept(e,id)){takeInv(id,1);n++;}return n;};
+  if(e.type==='assembler'){ // one press loads every part the recipe uses
+    const r=ASM[e.r], got=[], lack=[]; let full=true;
+    for(const k in r.in){const n=tryId(k);if(n)got.push(n+' '+IT[k].n.toLowerCase());if((e.buf[k]||0)<r.in[k]*BENCH_BUF)full=false;if(!n&&!have(k)&&(e.buf[k]||0)<r.in[k])lack.push(IT[k].n.toLowerCase());}
+    toast(got.length?'Loaded '+got.join(', ')+(lack.length?'. Still needs '+lack.join(', '):''):full?'The bench is full':lack.length?'You carry no '+lack.join(' or ')+' for this recipe':'The bench has room, but you carry none of its parts');
+    return;
+  }
   const sel=S.hotbar[S.sel];
   if(e.type==='drill'&&noOre(e)){toast('This drill has no ore under it, so coal would be wasted. Pick it up (left mouse) and place it on ore.');return;}
   let n=0, used=sel;
@@ -1668,7 +1722,7 @@ function handleMining(dt){
     return;
   }
   if(!mine||mine.i!==i) mine={i,x:tx,y:ty,p:0};
-  mine.p+=dt/hard;
+  mine.p+=dt/hard; sfx('dig');
   if(mine.p>=1){mine=null;if(e)removeEnt(e);else breakTile(tx,ty);}
 }
 
@@ -1688,7 +1742,63 @@ function puff(x,y,k){
   puffs.push({x:x+(Math.random()-.5)*.6,y,vx:(Math.random()-.5)*(mote?1.6:.8),vy:mote?-(.6+Math.random()):sink?-.6:-(1+Math.random()*1.2),life:mote?1.4:1.8,max:mote?1.4:1.8,col:PUFF_COL[k],r:mote?.08:.22+Math.random()*.15,mote});
 }
 let toastEl;
+// ---------- sound ----------
+// Every sound is made on the spot with the browser's own synth: no files. M or the Pack's Sound button turns it off.
+let AC=null, sndGain=null, sndOn=true;
+try{sndOn=localStorage.getItem('lodeforge-sound')!=='0';}catch(err){}
+function audio(){
+  if(!sndOn) return null;
+  if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
+    try{AC=new C();sndGain=AC.createGain();sndGain.gain.value=.5;sndGain.connect(AC.destination);}catch(err){AC=null;return null;}}
+  if(AC.state==='suspended'){try{AC.resume();}catch(err){}}
+  return AC.state==='running'?AC:null; // browsers keep it suspended until the first key or click
+}
+function tone(f,d,type,vol,slide,delay){
+  const a=audio(); if(!a) return;
+  const t=a.currentTime+(delay||0), o=a.createOscillator(), g=a.createGain();
+  o.type=type||'sine'; o.frequency.setValueAtTime(f,t); if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(20,f*slide),t+d);
+  g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(vol||.15,t+.008); g.gain.exponentialRampToValueAtTime(.0008,t+d);
+  o.connect(g); g.connect(sndGain); o.start(t); o.stop(t+d+.03);
+}
+function hiss(d,vol,freq,delay){
+  const a=audio(); if(!a) return;
+  const n=Math.max(1,Math.floor(a.sampleRate*d)), b=a.createBuffer(1,n,a.sampleRate), ch=b.getChannelData(0);
+  for(let i=0;i<n;i++) ch[i]=(Math.random()*2-1)*(1-i/n);
+  const src=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain();
+  src.buffer=b; f.type='lowpass'; f.frequency.value=freq||900; g.gain.value=vol||.2;
+  src.connect(f); f.connect(g); g.connect(sndGain); src.start(a.currentTime+(delay||0));
+}
+const sfxT={}, SFX_GAP={dig:170,warn:1500,load:90,pick:90,craft:70};
+function sfx(k){
+  if(!sndOn) return;
+  const now=performance.now(); if(now-(sfxT[k]||0)<(SFX_GAP[k]||40)) return; sfxT[k]=now;
+  switch(k){
+    case 'dig': hiss(.06,.12,1400); tone(190,.05,'square',.04,.7); break;
+    case 'break': hiss(.16,.22,700); tone(120,.12,'triangle',.1,.5); break;
+    case 'place': tone(240,.07,'triangle',.14,.7); hiss(.04,.08,500); break;
+    case 'pick': tone(330,.06,'triangle',.12,1.4); break;
+    case 'craft': tone(520,.06,'square',.05); tone(780,.08,'square',.05,1,.06); break;
+    case 'load': tone(300,.05,'sine',.1,1.3); break;
+    case 'deliver': tone(440,.12,'sine',.13); tone(660,.16,'sine',.13,1,.09); break;
+    case 'research': tone(660,.1,'sine',.1); tone(880,.1,'sine',.1,1,.1); tone(1320,.2,'sine',.1,1,.2); break;
+    case 'stage': [392,494,587,784].forEach((f,i)=>tone(f,.35,'triangle',.14,1,i*.13)); break;
+    case 'win': [392,523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1,i*.18)); break;
+    case 'boom': hiss(.7,.5,300); tone(70,.5,'sine',.3,.4); break;
+    case 'warn': tone(220,.14,'sawtooth',.06); tone(196,.2,'sawtooth',.06,1,.14); break;
+    case 'no': tone(150,.1,'square',.05,.8); break;
+  }
+}
+function setSound(on){
+  sndOn=on; try{localStorage.setItem('lodeforge-sound',on?'1':'0');}catch(err){}
+  for(const id of ['sndBtn','titleSnd']){const b=$(id);if(b)b.textContent='Sound: '+(on?'on':'off');}
+  if(on) sfx('craft');
+}
 function toast(msg,big){
+  { const m=String(msg); // most actions already announce themselves with a toast, so the toast picks the sound
+    if(/^Crafted/.test(m)) sfx('craft'); else if(/^Delivered/.test(m)) sfx('deliver'); else if(/^(Inserted|Loaded)/.test(m)) sfx('load');
+    else if(/^(\+|Took)/.test(m)) sfx('pick'); else if(/^Research complete/.test(m)) sfx('research');
+    else if(/jammed|passed out|has burnt its last|boiled dry|used up its vein/.test(m)) sfx('warn');
+    else if(/^(Too far|Something is in the way|It will not|Point at a machine|Nothing to take|You carry no|The bench is full)/.test(m)) sfx('no'); }
   const d=document.createElement('div'); d.className='toast'+(big?' big':''); d.textContent=msg;
   toastEl.appendChild(d); while(toastEl.children.length>5) toastEl.firstChild.remove();
   setTimeout(()=>d.remove(),big?6000:2600);
@@ -2250,7 +2360,12 @@ function render(){
       if(it.ent==='pole'&&empty&&ok){
         area(tx,ty);
         g.setLineDash([]);g.strokeStyle='rgba(255,215,94,.6)';
-        for(const pl of poleList){const dx=pl.x-tx,dy=pl.y-ty;if(dx*dx+dy*dy<=POLE_LINK*POLE_LINK){g.beginPath();g.moveTo(px+T/2,py+T*.18);g.lineTo((pl.x+.5)*T-camX,(pl.y+.18)*T-camY);g.stroke();}}
+        let links=0;
+        for(const pl of poleList){const dx=pl.x-tx,dy=pl.y-ty;if(dx*dx+dy*dy<=POLE_LINK*POLE_LINK){links++;g.beginPath();g.moveTo(px+T/2,py+T*.18);g.lineTo((pl.x+.5)*T-camX,(pl.y+.18)*T-camY);g.stroke();}}
+        if(poleList.length) placeNote(g,px,py,links?'Links to '+links+' pylon'+(links>1?'s':''):'Too far: no pylon within '+POLE_LINK+' tiles',links>0);
+      } else if(it.ent!=='pole'&&CONSUMER[it.ent]&&empty&&ok){
+        const powered=poleList.some(pl=>Math.abs(pl.x-tx)<=POLE_AREA&&Math.abs(pl.y-ty)<=POLE_AREA);
+        placeNote(g,px,py,powered?'In a pylon\'s area':'No power here: outside every pylon\'s area',powered);
       }
       g.setLineDash([]);
     }
@@ -2305,7 +2420,7 @@ function drawPlayer(p){
 // ---------- HUD ----------
 const $=id=>document.getElementById(id);
 let invDirty=true, hudDirty=true, packOpen=false, resOpen=false, hudT=0, lastInvSig='';
-const uiOpen=()=>packOpen||resOpen||newsOpen||fbOpen;
+const uiOpen=()=>packOpen||resOpen||newsOpen||fbOpen||titleOpen;
 let lastResSig='';
 function buildHotbar(){
   const hb=$('hotbar'); hb.innerHTML='';
@@ -2340,6 +2455,12 @@ function lodeHint(){
   if(!gotIngot)
     return '<b>Lodestone</b> found. Dig a shaft down to the pocket, two blocks wide. Its air is dead CO₂: a Gas pump clears it. Only a drill bites Lodestone and a Burner drill smothers there, so research <b>Spark drills</b> and bring a pylon down. The ore is too heavy to carry: point the drill at a column of <b>Lifts</b> (<b>R</b> turns them to go up) in one half of the shaft, put a <b>Belt</b> on the hall floor above the top Lift, and run it to the <b>Great Forge</b>, which smelts the ore. <b>E</b> on the Forge takes the ingots.';
   return null;
+}
+// a short label under the ghost of something you are about to place
+function placeNote(g,px,py,text,good){
+  g.save();g.setLineDash([]);g.font='600 11px system-ui,sans-serif';g.textAlign='center';
+  const w=g.measureText(text).width+10, x=px+T/2, y=py+T+16;
+  g.fillStyle='rgba(8,9,12,.82)';g.fillRect(x-w/2,y-12,w,16);g.fillStyle=good?'#ffd75e':'#ff8a70';g.fillText(text,x,y);g.restore();
 }
 function nextHint(){
   const types=new Set([...S.ents.values()].map(e=>e.type));
@@ -2512,11 +2633,11 @@ function updateTip(){
       case 'ventcap': h=`<div class="t">Vent cap · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">Bottled ${(e.acc||0).toFixed(1)} / ${CAN_KG} kg · holding ${e.outN}</div><div class="m">E take canisters</div>`;break;
       case 'airvent': h=`<div class="t">Air vent</div><div class="s">${e.st||''}</div><div class="m">${e.q.length} queued${e.left>0?` · ${e.left.toFixed(1)} ${e.k==='w'?'water':'kg '+GAS_N[e.k].toLowerCase()} left`:''}</div><div class="m">F insert canisters or water casks</div>`;break;
       case 'sensor': h=`<div class="t">Echo sensor</div><div class="m">${e.st||''}</div>`;break;
-      case 'airlock': h=`<div class="t">Rune airlock</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div><div class="m">Stack them to fill a corridor. Gas and water never pass while it has power.</div>`;break;
+      case 'airlock': h=`<div class="t">Rune airlock</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div><div class="m">Stack them to fill a corridor. Gas and water never pass while it has power. A belt or machine pushing into it hands its items straight through to whatever stands on the far side.</div>`;break;
       case 'monitor': h=`<div class="t">Gas monitor</div><div class="s">${e.st||''}</div>${e.room?roomLines(e.room):''}<div class="m">${netLine(e)}</div>`;break;
       case 'planter': h=`<div class="t">Glowmoss planter</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(2)} · photosynthesis: CO₂ + water + light → oxygen</div><div class="m">F insert water casks</div>`;break;
-      case 'belt': h=`<div class="t">Belt → ${dirW}</div><div class="m">${e.items.length} item(s) · E take</div>`;break;
-      case 'lift': h=`<div class="t">Lift ${e.dir<0?'↑ up':'↓ down'}</div><div class="m">${e.items.length} item(s) · E take</div>`;break;
+      case 'belt': h=`<div class="t">Belt → ${dirW}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
+      case 'lift': h=`<div class="t">Lift ${e.dir<0?'↑ up':'↓ down'}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
       case 'pole': case 'generator': case 'gasgen': {
         const nm={pole:'Spark pylon',generator:'Steam engine',gasgen:'Gas engine'}[e.type];
         h=`<div class="t">${nm}</div>${e.st&&e.type!=='pole'?`<div class="s">${e.st}</div>`:''}<div class="m">${netLine(e)}</div>`;
@@ -2578,6 +2699,7 @@ function hud(dt){
   updateTip();
 }
 function showWin(){
+  sfx('win');
   const m=Math.round(S.time/60);
   $('winText').textContent=`The Lodestone Heart beats after ${m} minute${m===1?'':'s'} underground. Your factory keeps running if you want to keep building.`;
   $('win').hidden=false;
@@ -2590,6 +2712,17 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.11.0',date:'2026-12-25',notes:[
+    "New: a title screen when the game opens, with Continue or Begin, New world and a sound switch. The world stands still behind it until you start.",
+    "New: sound. Digging, placing, crafting, loading, deliveries, research, stage fanfares, blasts and air warnings all have sounds. M or the Pack's Sound button turns them off.",
+    "Clockwork benches hold parts for 12 crafts and 20 finished pieces, three times as much as before.",
+    "One press of F on a bench now loads every part its recipe uses, and says what is still missing.",
+    "A powered Rune airlock hands items straight through: a belt or machine pushing into it feeds whatever stands on the far side. A line can now run into and out of a sealed room without letting air through.",
+    "Stage 2: the Forge takes gears and rune circuits only from a machine, a bench beside it or a belt ending at it, so the stage teaches the bench.",
+    "A belt or lift pushing into something that will never take its load now says it is jammed, and its tooltip says why.",
+    "Holding a pylon shows whether it will link to another; holding a powered machine shows whether the spot has power.",
+    "A full bench passing spare parts on to the Forge now tells you so from time to time.",
+  ]},
   {v:'0.10.1',date:'2026-12-25',notes:[
     "A Steam engine that burns its last coal or boils dry, and a Gas engine that burns its last canister, now say so when they stop. Before, they stopped silently.",
     "The Great Forge draws nitrogen back into the hall three times as fast, so bottling nitrogen no longer thins the hall.",
@@ -2818,6 +2951,19 @@ async function copyFb(){
 // "What's new": the whole changelog, newest first, with anything newer than the last version this browser saw marked new
 const SEEN_KEY='lodeforge-seen-version';
 let newsOpen=false;
+// The title screen: shown once when the page opens. The world behind it stands still until you begin.
+let titleOpen=false, afterTitle=null;
+function setTitle(open,hadSave){
+  titleOpen=open; $('title').hidden=!open;
+  if(open){
+    $('titleGo').textContent=hadSave?'Continue':'Begin';
+    $('titleNew').hidden=!hadSave;
+    const m=Math.round(S.time/60);
+    $('titleState').textContent=hadSave?(S.won?'Your Forge is awake':'Stage '+Math.min(S.goal+1,GOALS.length)+' of '+GOALS.length)+' · '+m+' minute'+(m===1?'':'s')+' underground':'A new hold waits to be delved.';
+    $('titleVer').textContent='v'+BUILD.version;
+    setSound(sndOn);
+  } else { keys.clear(); if(afterTitle){const f=afterTitle;afterTitle=null;f();} }
+}
 function fmtDate(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});}
 function setNews(open,since){
   newsOpen=open; $('news').hidden=!open; if(!open) return;
@@ -3010,6 +3156,7 @@ function onKey(e,down){
   if(['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   if(!S) return;
   if(!down){keys.delete(e.code);return;}
+  if(titleOpen){if(['Enter','Space','Escape'].includes(e.code)&&!e.repeat){e.preventDefault&&e.preventDefault();setTitle(false);}return;}
   if(e.repeat&&!['KeyA','KeyD','KeyW','Space','ArrowLeft','ArrowRight','ArrowUp'].includes(e.code)) return;
   keys.add(e.code);
   if((newsOpen||fbOpen)&&e.code!=='Escape') return; // What's new or Feedback is showing: only Esc does anything
@@ -3017,6 +3164,7 @@ function onKey(e,down){
   if(e.code==='KeyT'){setResearch(!resOpen);return;}
   if(e.code==='Escape'){setPack(false);setResearch(false);setNews(false);setFb(false);$('win').hidden=true;return;}
   if(newsOpen) return;
+  if(e.code==='KeyM'){setSound(!sndOn);toast('Sound '+(sndOn?'on':'off'));return;}
   if(e.code==='KeyG'){gasView=(gasView+1)%3;$('legend').hidden=gasView!==1;$('heatLegend').hidden=gasView!==2;
     const reach=has('monitors')?'you see air near you and in rooms with a powered Gas monitor':'you can only sense air within 2 tiles. Research Gas monitors (T) to read whole rooms';
     toast(gasView===0?'Gas view off':gasView===1?'Gas view: '+reach:'Heat view (G again to turn off): '+reach);return;}
@@ -3057,6 +3205,13 @@ function bindEvents(){
   $('closePack').addEventListener('click',()=>setPack(false));
   $('pack').addEventListener('mousedown',e=>{if(e.target.id==='pack')setPack(false);});
   $('winClose').addEventListener('click',()=>{$('win').hidden=true;});
+  $('sndBtn').addEventListener('click',()=>setSound(!sndOn)); $('titleSnd').addEventListener('click',()=>setSound(!sndOn));
+  $('titleGo').addEventListener('click',()=>setTitle(false));
+  { const tn=$('titleNew'); let arm=false;
+    tn.addEventListener('click',()=>{
+      if(!arm){arm=true;tn.textContent='Click again to erase your world';tn.className='warn';setTimeout(()=>{arm=false;tn.textContent='New world';tn.className='ghost';},3000);return;}
+      S=genWorld((Math.random()*1e9)|0);indexVents();invDirty=hudDirty=netDirty=true;S.player.ok=true;save();setTitle(false);toast('A new hold, freshly delved.',true);
+    }); }
   const nw=$('newWorld'); let armed=false;
   nw.addEventListener('click',()=>{
     if(!armed){armed=true;nw.textContent='Click again to erase this world';nw.className='warn';setTimeout(()=>{armed=false;nw.textContent='New world';nw.className='ghost';},3000);return;}
@@ -3120,7 +3275,7 @@ function breathe(dt){
   const p=S.player, hx=Math.floor(p.x+p.w/2), hy=Math.floor(p.y+.35), i=hy*WW+hx;
   // inside a sealed airlock the head is in the rune seal, not in air: the dwarf simply holds the last breath for that step
   const prob=(S.tiles[i]===AIRLOCK||S.tiles[i]===AIRLOCKO)?null:airProblem(i), ok=!prob;
-  if(prob&&prob!==p.prob) toast(AIR_WARN[prob]);
+  if(prob&&prob!==p.prob){toast(AIR_WARN[prob]);sfx('warn');}
   p.ok=ok; p.prob=prob;
   const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;
   if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar.');}
@@ -3205,7 +3360,7 @@ function update(dt){
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
   if(S){
-    const steps=dt>1/50?2:1; for(let k=0;k<steps;k++) update(dt/steps);
+    if(!titleOpen){const steps=dt>1/50?2:1; for(let k=0;k<steps;k++) update(dt/steps);}
     render(); hud(dt);
     saveT+=dt; if(saveT>20){saveT=0;save();writeWorldFile();}
   }
@@ -3219,7 +3374,8 @@ function start(data){
   if(data&&data.tiles){try{loaded=deserialize(data);}catch(err){}}
   const local=loaded?null:loadLocal();
   S=loaded||local||genWorld((Math.random()*1e9)|0);
-  newsOnStart(!!(loaded||local));
+  { const had=!!(loaded||local); afterTitle=()=>newsOnStart(had);
+    if(loaded) setTitle(false); else setTitle(true,had); } // a hot reload carries its world in and skips the title
   netDirty=true; indexVents(); S.player.ok=true; initWorldFiles();
   showVersion(); setTimeout(checkForUpdate,5000); setInterval(checkForUpdate,5*60*1000);
   $('closeRes').addEventListener('click',()=>setResearch(false));

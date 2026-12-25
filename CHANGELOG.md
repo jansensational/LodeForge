@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.10.1 · 25 Dec 2026
+
+- A Steam engine that burns its last coal or boils dry, and a Gas engine that burns its last canister, now say so when they stop. Before, they stopped silently.
+- The Great Forge draws nitrogen back into the hall three times as fast, so bottling nitrogen no longer thins the hall.
+- A Gas pump that bottles faster than air can flow to it now says it is pumping as fast as air flows in. Before, its status flickered to 'Air too thin' while it kept working.
+- The pump judges thin air by the space around it rather than its own tile, so it stalls less often.
+
 ## v0.10.0 · 25 Dec 2026
 
 - The new machines now arrive one stage at a time, not all in stage 10.

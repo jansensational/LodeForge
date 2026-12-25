@@ -1314,13 +1314,15 @@ function tickEnt(e,dt){
       pushOut(e); e.on=false; e.np=false;
       if(e.outN>=8){e.st='Output full (8 canisters): nothing takes them';break;}
       // oxygen and nitrogen are the air itself: the pump will not thin a room below 0.8 bar, so it cannot suffocate the hall
-      if((e.f==='o'||e.f==='n')&&pres(e.y*WW+e.x)<.8){e.st='Air too thin here to bottle';break;}
+      // (read as the average of the open tiles around it: the pump's own tile is always the thinnest while it works)
+      const near=f=>{let t=0,c=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(gasOpen(e.x+dx,e.y+dy)){t+=f((e.y+dy)*WW+e.x+dx);c++;}return c?t/c:0;};
+      if((e.f==='o'||e.f==='n')&&near(pres)<.8){e.st=S.time-(e.lastT||-9)<5?'Pumping '+GAS_N[e.f].toLowerCase()+' as fast as air flows in':'Air too thin here to bottle';break;}
       // ...and it leaves a floor of each: other gases drifting in can hold the pressure up while the nitrogen or oxygen itself runs out
-      if(e.f==='n'&&pp(S.gn,e.y*WW+e.x)<.5){e.st='Too little nitrogen left here: the pump waits for the air to mix back';break;}
-      if(e.f==='o'&&pp(S.go,e.y*WW+e.x)<.18){e.st='Too little oxygen left here: the pump waits for the air to mix back';break;}
+      if(e.f==='n'&&near(i=>pp(S.gn,i))<.5){e.st='Too little nitrogen left here: the pump waits for the air to mix back';break;}
+      if(e.f==='o'&&near(i=>pp(S.go,i))<.18){e.st='Too little oxygen left here: the pump waits for the air to mix back';break;}
       const rate=drawPower(e); if(!rate) break;
       const want=(e.f==='w'?.3:1)*dt*rate, got=takeGas(e.x,e.y,e.f,want,1);
-      e.acc+=got; e.on=got>0;
+      e.acc+=got; e.on=got>0; if(got>0) e.lastT=S.time;
       e.st=got>0?'Pumping '+GAS_N[e.f].toLowerCase():'No '+GAS_N[e.f].toLowerCase()+' nearby';
       const unit=e.f==='w'?1:CAN_KG;
       if(e.acc>=unit){e.acc-=unit;e.out=e.f==='w'?'water':GAS_CAN[e.f];e.outN++;}
@@ -2588,6 +2590,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.10.1',date:'2026-12-25',notes:[
+    "A Steam engine that burns its last coal or boils dry, and a Gas engine that burns its last canister, now say so when they stop. Before, they stopped silently.",
+    "The Great Forge draws nitrogen back into the hall three times as fast, so bottling nitrogen no longer thins the hall.",
+    "A Gas pump that bottles faster than air can flow to it now says it is pumping as fast as air flows in. Before, its status flickered to 'Air too thin' while it kept working.",
+    "The pump judges thin air by the space around it rather than its own tile, so it stalls less often.",
+  ]},
   {v:'0.10.0',date:'2026-12-25',notes:[
     "The new machines now arrive one stage at a time, not all in stage 10.",
     "Stage 6: Tempered frames need a full 80 kW at the bench, more than three Mote coils give. This is where the Steam engine comes in.",
@@ -3092,7 +3100,7 @@ let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
 // CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
 // from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
-const FORGE_N2=.4; // kg of nitrogen a second, at most
+const FORGE_N2=1.2; // kg of nitrogen a second, at most
 const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.1; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
 const co2Drain=c=>clamp((c-.06)/.14,.25,1);
 function airProblem(i){
@@ -3180,10 +3188,13 @@ function update(dt){
         else gn.water-=use;
       }
       gn.fuel=Math.max(0,gn.fuel-burn*ok);
+      if(gn.fuel<=0) toast('A Steam engine has burnt its last coal and stopped. Load more with Shift+F.',true);
+      else if(gn.water<=.01) toast('A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);
       continue;
     }
     gn.air=burnAir(gn,.08*burn);
     gn.fuel=Math.max(0,gn.fuel-burn*Math.min(1,gn.air));
+    if(gn.fuel<=0) toast('A Gas engine has burnt its last canister and stopped. Load methane or hydrogen canisters with F.',true);
   }
   for(let k=puffs.length-1;k>=0;k--){const q=puffs[k];q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy*=1-dt*.6;q.life-=dt;if(q.life<=0)puffs.splice(k,1);}
   handleMining(dt);

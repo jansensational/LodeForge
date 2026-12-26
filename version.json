@@ -1,8 +1,7 @@
 {
-  "version": "0.18.6",
+  "version": "0.18.7",
   "date": "2026-12-26",
   "notes": [
-    "The 'dense air' warning stays quiet inside a room a Gas monitor reads as sealed: the air you wall in is squeezed a little and stays that way, which is not a leak.",
-    "A full game on this version was won in 41 minutes with no pass-outs and no jams."
+    "The 'dense air' warning and hint now name the likeliest cause first: blocks you set have walled the air in. They say to open a gap for a moment to let it out."
   ]
 }

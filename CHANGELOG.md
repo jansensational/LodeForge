@@ -4,6 +4,10 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.7 · 26 Dec 2026
+
+- The 'dense air' warning and hint now name the likeliest cause first: blocks you set have walled the air in. They say to open a gap for a moment to let it out.
+
 ## v0.18.6 · 26 Dec 2026
 
 - The 'dense air' warning stays quiet inside a room a Gas monitor reads as sealed: the air you wall in is squeezed a little and stays that way, which is not a leak.

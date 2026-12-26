@@ -1,11 +1,10 @@
 {
-  "version": "0.18.0",
+  "version": "0.18.1",
   "date": "2026-12-26",
   "notes": [
-    "Richer veins in new worlds: a drill brings up two ores for each one in the rock, so iron, copper, coal and Lodestone last twice as long. In a full replay the hall's drills ran to minute 56 before any had to move. Worlds already begun are unchanged.",
-    "A Vent cap now draws back the gas its vent has already spilled, and fresh air takes its place. The Methane tunnel was fit to breathe within a minute of capping the vent.",
-    "Fair merging: where a lift or machine feeds into a belt that is already full, the line and the side feed now take turns. Before, a busy side feed could hold a long line back for minutes.",
-    "A Galvanic still no longer adds oxygen to air that already holds 0.35 bar of it, so a still left running without an oxygen pump cannot overfill the hall.",
-    "Glowmoss planters are now made from brick, stone and stalkwood. They used to need dirt, which lies more than twenty blocks from the Forge."
+    "Bellows smelters now cost 12 delver notes and schematics, down from 20, and every Smelter's tooltip shows what the research gives: a plate every 1.3 seconds, 6 smelts per coal and a third less oxygen.",
+    "The first time a bench starts work in the nitrogen forging room, a message warns that the room cannot be breathed and that the bench works without you.",
+    "The first time a Steam engine reaches full steam, a message warns that its exhaust is hot enough to burn. The engine's description says so too.",
+    "A full replay of this version won in 53 minutes with no pass-outs and no jams. Finished hearts now reach the Forge in under a minute; before fair merging they could take five."
   ]
 }

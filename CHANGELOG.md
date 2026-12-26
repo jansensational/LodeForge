@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.1 · 26 Dec 2026
+
+- Bellows smelters now cost 12 delver notes and schematics, down from 20, and every Smelter's tooltip shows what the research gives: a plate every 1.3 seconds, 6 smelts per coal and a third less oxygen.
+- The first time a bench starts work in the nitrogen forging room, a message warns that the room cannot be breathed and that the bench works without you.
+- The first time a Steam engine reaches full steam, a message warns that its exhaust is hot enough to burn. The engine's description says so too.
+- A full replay of this version won in 53 minutes with no pass-outs and no jams. Finished hearts now reach the Forge in under a minute; before fair merging they could take five.
+
 ## v0.18.0 · 26 Dec 2026
 
 - Richer veins in new worlds: a drill brings up two ores for each one in the rock, so iron, copper, coal and Lodestone last twice as long. In a full replay the hall's drills ran to minute 56 before any had to move. Worlds already begun are unchanged.

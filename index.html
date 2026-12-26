@@ -386,7 +386,7 @@ const DESC = {
   survey:'Research pack. Press F on a Scriptorium to load it.', schematic:'The second research pack. Press F on a Scriptorium to load it.',
   pole:'Carries power. Machines in its shaded area are powered, and pylons link to other pylons nearby.',
   motecoil:'Place on top of stormcrystal to catch spark motes: 20 kW of power. Needs a Spark pylon beside it.',
-  generator:'Boils water over a coal fire: 100 kW. Needs coal, oxygen, and water from a pool beside it or from casks. Vents hot steam.',
+  generator:'Boils water over a coal fire: 100 kW. Needs coal, oxygen, and water from a pool beside it or from casks. Vents steam hot enough to burn: do not stand beside a running engine.',
   lab:'Turns research packs into research. Needs power. T picks the topic.',
   edrill:'A drill that runs on power: no coal, no oxygen, and twice as fast.',
   lamp:'Bright light that needs power, not air. Glowmoss planters within 4 tiles grow at full speed.',
@@ -444,7 +444,7 @@ const TECHS = [
   {id:'lamps', n:'Mote lamps', desc:'Bottled motes: bright lamps that need no air.', cost:8, packs:['survey'], req:[]},
   {id:'reach', n:'Long arms', desc:'+2 tiles of reach for mining, building and using machines: 6.5 tiles instead of 4.5.', cost:10, packs:['survey'], req:[]},
   {id:'fast_belts', n:'Greased belts', desc:'Every belt and lift moves 60% faster.', cost:20, packs:['survey','schematic'], req:['drafting']},
-  {id:'smelting', n:'Bellows smelters', desc:'Smelters work 50% faster, get 6 smelts per coal and need a third less oxygen.', cost:20, packs:['survey','schematic'], req:['drafting']},
+  {id:'smelting', n:'Bellows smelters', desc:'Smelters work 50% faster, get 6 smelts per coal and need a third less oxygen. Every Smelter shows the change.', cost:12, packs:['survey','schematic'], req:['drafting']},
   {id:'gaspower', n:'Gas engines', desc:'Burn methane or hydrogen canisters for 110 kW, a minute and a half per canister. Needs no water and no coal line. Hydrogen burns clean: it only makes water.', cost:15, packs:['survey','schematic'], req:['drafting']},
   {id:'monitors', n:'Gas monitors', desc:'Gas monitors read the air of a whole room: every gas, pressure and how much is breathable. Without them you only sense air within 2 tiles.', cost:8, packs:['survey'], req:[]},
   {id:'airlocks', n:'Rune airlocks', desc:'Powered doors sealed by runes: the dwarf passes through, gas and water never do. A belt pushing into one hands its items through to the far side, so a line can run in and out of a sealed room.', cost:10, packs:['survey'], req:[]},
@@ -1440,6 +1440,7 @@ function tickEnt(e,dt){
       const rate=drawPower(e); e.drew=rate>0; if(!rate) break;
       if(r.kw&&rate<.995){e.st='Waiting for the network to reach full power';break;}
       e.on=true; e.st='Making '+IT[r.out].n.toLowerCase();
+      if(r.room==='forge'&&!S.n2Told){S.n2Told=true;toast('The forging room is full of nitrogen and cannot be breathed: you have about 45 seconds in there. Load the bench and step out; it works without you.',true);}
       e.t+=dt*rate;
       e.starve=Math.max(0,(e.starve||0)-dt*.5);
       if(e.t>=r.t){e.t=0;e.made=S.time;for(const k in r.in)e.buf[k]-=r.in[k];e.out=r.out;e.outN+=r.n;}
@@ -1460,6 +1461,7 @@ function tickEnt(e,dt){
       if(!n){e.st='Not connected: put it inside a pylon\'s shaded area';break;}
       if(e.air<.05){e.st='Smothered: no oxygen for its fire';e.air=1;break;} // retry next tick
       if(boiler&&e.blockT>0){e.blockT-=dt;e.st='Exhaust blocked: the air above is over '+STEAM_BACKP+' bar, too dense for spent steam to escape';break;}
+      if(boiler&&e.heat>=1&&!S.steamTold){S.steamTold=true;toast('A Steam engine at full steam vents exhaust hot enough to burn. Do not stand beside or above a running engine for long.',true);}
       if(boiler&&e.heat<1){e.st='Raising steam · '+Math.round(e.heat*100)+'%';n.cap+=PRODUCER.generator*Math.min(1,e.air)*e.heat*e.heat;e.on=e.heat>.3;break;}
       n.cap+=PRODUCER[e.type]*Math.min(1,e.air);
       e.on=n.load>0; e.st=e.on?(e.air<.95?'Short of air ('+Math.round(e.air*100)+'% power) · ':'')+'Running at '+Math.round(n.load*100)+'% load':'Idle: nothing is drawing power';
@@ -2907,7 +2909,7 @@ function updateTip(){
         h=`<div class="t">Scriptorium</div><div class="s">${e.st||''}</div><div class="m">${pk||'No packs'} · ${netLine(e)}</div><div class="m">T research · F insert packs</div>`;break;}
       case 'edrill': h=`<div class="t">Spark drill · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${veinLeft(e.x,e.y+1)} left`:''}</div>`;break;
       case 'drill': h=`<div class="t">Burner drill · outputs ${dirW}</div><div class="s">${e.st||''}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">Coal for ${e.fuel} more ore (tank holds ${DRILL_TANK}) · uses up oxygen${e.outN?` · holding ${e.outN} ${IT[e.out].n.toLowerCase()}`:''}${tileAt(e.x,e.y+1)===AQUIFER?' · the aquifer never runs dry':tileAt(e.x,e.y+1)===STONE?' · stone never runs out':TP[tileAt(e.x,e.y+1)].ore?` · vein ${veinLeft(e.x,e.y+1)} left`:''}</div>`;break;
-      case 'furnace': h=`<div class="t">Smelter · outputs ${dirW}</div><div class="s">${e.st||''}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''}${e.qN>0?', then '+e.qN+' '+IT[e.q].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load the selected ore, stone (all of it) or coal (5) · Shift+F fill coal</div>`;break;
+      case 'furnace': h=`<div class="t">Smelter${has('smelting')?' · bellows':''} · outputs ${dirW}</div><div class="s">${e.st||''}</div><div class="m">${has('smelting')?'Bellows: a plate every 1.3 s · 6 smelts per coal · a third less oxygen':'A plate every 2 s · 4 smelts per coal · research Bellows smelters for 1.3 s, 6 per coal and a third less oxygen'}</div>${e.flare?'<div class="s">Methane in the air is flaring in its fire: it runs hotter and gives off more CO₂</div>':''}<div class="m">In ${e.inN} ${e.in?IT[e.in].n.toLowerCase():''}${e.qN>0?', then '+e.qN+' '+IT[e.q].n.toLowerCase():''} · coal for ${e.fuel} more smelts (tank holds ${SMELT_TANK}) · out ${e.outN} ${e.out?IT[e.out].n.toLowerCase():''}</div><div class="m">E take · F load the selected ore, stone (all of it) or coal (5) · Shift+F fill coal</div>`;break;
       case 'assembler':{const r=ASM[e.r];h=`<div class="t">Clockwork bench · ${IT[r.out].n}</div><div class="s">${e.st||''}</div><div class="m">${Object.entries(r.in).map(([k,n])=>`${IT[k].n.toLowerCase()} ${e.buf[k]||0}/${n}`).join(' · ')} · out ${e.outN}</div><div class="m">${netLine(e)}</div><div class="m">Q recipe · E take · F insert</div>`;break;}
       case 'chest':{const c=Object.entries(e.inv).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');h=`<div class="t">Chest</div><div class="m">${c||'Empty'} · E take all</div>`;break;}
     }
@@ -2970,6 +2972,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.18.1',date:'2026-12-26',notes:[
+    "Bellows smelters now cost 12 delver notes and schematics, down from 20, and every Smelter's tooltip shows what the research gives: a plate every 1.3 seconds, 6 smelts per coal and a third less oxygen.",
+    "The first time a bench starts work in the nitrogen forging room, a message warns that the room cannot be breathed and that the bench works without you.",
+    "The first time a Steam engine reaches full steam, a message warns that its exhaust is hot enough to burn. The engine's description says so too.",
+    "A full replay of this version won in 53 minutes with no pass-outs and no jams. Finished hearts now reach the Forge in under a minute; before fair merging they could take five.",
+  ]},
   {v:'0.18.0',date:'2026-12-26',notes:[
     "Richer veins in new worlds: a drill brings up two ores for each one in the rock, so iron, copper, coal and Lodestone last twice as long. In a full replay the hall's drills ran to minute 56 before any had to move. Worlds already begun are unchanged.",
     "A Vent cap now draws back the gas its vent has already spilled, and fresh air takes its place. The Methane tunnel was fit to breathe within a minute of capping the vent.",

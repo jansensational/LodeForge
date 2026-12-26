@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.15.1 · 26 Dec 2026
+
+- Coal lines no longer jam behind plates: a bench that is full of an ingredient holds the belt for six seconds at most, then lets the surplus run on, so coal queued behind spare copper still reaches your fires.
+- When a coal drill empties its seam, the warning now says it was the coal drill, and a new hint, Coal seam used up, tells you to move it onto fresh coal.
+- New hint, Coal line running short: shown when machines under a coal belt are empty, with the cure (a second drill on the coal seam feeding the same belt).
+- Air: the Great Forge's flue draws off half as much CO₂ again. When your fires still outrun it, the stuffy-air hint and the CO₂ warning no longer claim the air by the Forge is clean: they point to Spark drills and to digging a pit or shaft for the CO₂ to drain into.
+- A bench short of power because a Steam engine ran out of water now says the engine has run dry, not that it needs fuel.
+
 ## v0.15.0 · 25 Dec 2026
 
 - Coal lines: coal riding a Belt now drops into any Burner drill, Smelter or Steam engine directly beneath it when that machine runs low. Lift the coal drill's output onto one belt laid over your machines and you no longer carry coal by hand.

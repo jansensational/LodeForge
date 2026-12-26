@@ -578,7 +578,7 @@ function genWorld(seed){
   for(let x=SX-99;x<=SX-81;x++){for(let y=FY+13;y<FY+20;y++)carve(x,y);fill(x,FY+20,STONE);fill(x,FY+21,STONE);}
   // ore richness
   for(let i=0;i<N;i++) if(TP[tiles[i]].ore) ore[i]=60+Math.floor(hash(i,7,seed)*60);
-  for(let x=SX-30;x<=SX+27;x++)for(let y=FY;y<FY+4;y++){const i=I(x,y);if(TP[tiles[i]].ore)ore[i]=200;}
+  for(let x=SX-30;x<=SX+27;x++)for(let y=FY;y<FY+4;y++){const i=I(x,y);if(TP[tiles[i]].ore)ore[i]=255;} // the hall's own veins and coal seam, as rich as a tile can be (the ore count is one byte)
   // glowmoss on cave floors, mushrooms
   const grow=(x,sy,h)=>{for(let k=1;k<=h;k++)tiles[I(x,sy-k)]=LOG;const cy=sy-h-1;
     for(let dy=-2;dy<=1;dy++)for(let dx=-2;dx<=2;dx++){if(dx*dx+dy*dy*1.6>5)continue;const i=I(x+dx,cy+dy);if(tiles[i]===AIR)tiles[i]=LEAF;}tiles[I(x,sy-h)]=LOG;};
@@ -2688,6 +2688,9 @@ function nextHint(){
     if(spentCoal) return '<b>Coal seam used up:</b> your coal drill has emptied the seam under it, and '+dry.length+' machine'+(dry.length>1?'s have':' has')+' run out. Pick the drill up with the left mouse button and place it on <b>fresh coal</b> beside the old spot.';
     if(under) return '<b>Coal line running short:</b> '+under+' machine'+(under>1?'s':'')+' under your coal belt '+(under>1?'are':'is')+' empty. The belt feeds the first machines it passes and the last go without. One coal drill keeps about eight fires going: add a <b>second Burner drill on the coal seam</b> feeding the same belt, or check that the belt is not blocked.';
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself. To stop carrying coal, lift that drill\'s coal onto a <b>Belt laid over your machines</b>: coal drops into each burner beneath it.';}
+  { const ents=[...S.ents.values()], stills=ents.filter(e=>e.type==='still').length;
+    const dryH=ents.some(e=>e.type==='assembler'&&ASM[e.r].out==='stormcell'&&e.st&&e.st.startsWith('Needs hydrogen'));
+    if(stills===1&&(dryH||S.goal===6)&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16) return '<b>Waiting on hydrogen:</b> one Galvanic still makes about two hydrogen canisters a minute, and Storm cells need one each. A <b>second Galvanic still</b> with its own pump set to hydrogen doubles that.'; }
   const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
   if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt of coal that passes over the engine, or runs into it, keeps it fed.';
   { const spent=[...S.ents.values()].filter(e=>(e.type==='drill'||e.type==='edrill')&&e.spent&&e.spentK&&e.spentK!==COAL&&tileAt(e.x,e.y+1)===STONE);
@@ -2935,6 +2938,10 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.15.3',date:'2026-12-26',notes:[
+    "New hint, Waiting on hydrogen: in the Storm cell stage, or whenever a Storm cell bench is waiting for hydrogen, a player with one Galvanic still is told that a second still doubles the supply.",
+    "The hall's iron, copper and coal last about a quarter longer in new worlds, so a drill sits longer before it must be moved. Worlds already begun keep their old veins.",
+  ]},
   {v:'0.15.2',date:'2026-12-26',notes:[
     "Hall air: the Great Forge's chimney draught now also pulls away CO₂ that has pooled along the hall floor, faster the thicker it lies. With eight fires and two Steam engines burning without a break, the hall now settles a little under the poison line at head height instead of filling up. Pits and shafts below the hall floor, and sealed rooms, still collect CO₂ as before.",
     "The CO₂ and low-oxygen warnings appear at most once every twenty seconds, instead of on every step in and out of bad air.",

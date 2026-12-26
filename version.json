@@ -1,10 +1,8 @@
 {
-  "version": "0.15.2",
+  "version": "0.15.3",
   "date": "2026-12-26",
   "notes": [
-    "Hall air: the Great Forge's chimney draught now also pulls away CO₂ that has pooled along the hall floor, faster the thicker it lies. With eight fires and two Steam engines burning without a break, the hall now settles a little under the poison line at head height instead of filling up. Pits and shafts below the hall floor, and sealed rooms, still collect CO₂ as before.",
-    "The CO₂ and low-oxygen warnings appear at most once every twenty seconds, instead of on every step in and out of bad air.",
-    "The big \"CO₂ poisoning!\" hint no longer claims the air by the Forge is clean when it is not.",
-    "New hint, Vein used up: shown when a drill has emptied the vein beneath it, so a quiet stop in iron or copper is easier to spot."
+    "New hint, Waiting on hydrogen: in the Storm cell stage, or whenever a Storm cell bench is waiting for hydrogen, a player with one Galvanic still is told that a second still doubles the supply.",
+    "The hall's iron, copper and coal last about a quarter longer in new worlds, so a drill sits longer before it must be moved. Worlds already begun keep their old veins."
   ]
 }

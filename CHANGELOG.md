@@ -4,6 +4,11 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.15.3 · 26 Dec 2026
+
+- New hint, Waiting on hydrogen: in the Storm cell stage, or whenever a Storm cell bench is waiting for hydrogen, a player with one Galvanic still is told that a second still doubles the supply.
+- The hall's iron, copper and coal last about a quarter longer in new worlds, so a drill sits longer before it must be moved. Worlds already begun keep their old veins.
+
 ## v0.15.2 · 26 Dec 2026
 
 - Hall air: the Great Forge's chimney draught now also pulls away CO₂ that has pooled along the hall floor, faster the thicker it lies. With eight fires and two Steam engines burning without a break, the hall now settles a little under the poison line at head height instead of filling up. Pits and shafts below the hall floor, and sealed rooms, still collect CO₂ as before.

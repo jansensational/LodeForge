@@ -1,11 +1,12 @@
 {
-  "version": "0.18.3",
+  "version": "0.18.4",
   "date": "2026-12-26",
   "notes": [
-    "Clearer first steps, from a play-through that followed only the on-screen hints. A drill with nowhere to send its ore now says it needs its own Smelter, and how to craft one from 6 stone.",
-    "When plates pile up in a Smelter, a hint says how to carry them to the Great Forge by hand, and how to send them by Lift and Belt over the machines in the way.",
-    "The out-of-coal hint now says what to do if you have no spare drill: craft one, or pick one up and move it, and put a Chest at its arrow.",
-    "The opening hints for stage 4 and stage 5 now say up front that Rune schematics need the Runic drafting research, and that hydrogen needs Water splitting and a Galvanic still.",
-    "The long stage 8 hint is split in two: the Carbon vent first, then the Methane vent once a Vent cap is placed."
+    "From a play-through of stages 4 to 10 that followed only the hints (won in 55 minutes, no pass-outs): the stage 6 hint is now three short steps, one at a time.",
+    "New hint when benches left making gears or rune circuits swallow every plate: it says to give the bench other work or pick it up.",
+    "The Galvanic still hint now says to carry power to the pool with a line of Spark pylons.",
+    "The Methane vent hint warns that a drained pool is a pit of CO₂ on the way and should be bridged.",
+    "The 'dense air' warning no longer fires in the nitrogen forging room, where dense air is intended.",
+    "The stage 10 hint says your Storm cell room can serve as the forging room. The 'waiting on hydrogen' hint now shows only when a bench is actually waiting."
   ]
 }

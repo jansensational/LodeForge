@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.4 · 26 Dec 2026
+
+- From a play-through of stages 4 to 10 that followed only the hints (won in 55 minutes, no pass-outs): the stage 6 hint is now three short steps, one at a time.
+- New hint when benches left making gears or rune circuits swallow every plate: it says to give the bench other work or pick it up.
+- The Galvanic still hint now says to carry power to the pool with a line of Spark pylons.
+- The Methane vent hint warns that a drained pool is a pit of CO₂ on the way and should be bridged.
+- The 'dense air' warning no longer fires in the nitrogen forging room, where dense air is intended.
+- The stage 10 hint says your Storm cell room can serve as the forging room. The 'waiting on hydrogen' hint now shows only when a bench is actually waiting.
+
 ## v0.18.3 · 26 Dec 2026
 
 - Clearer first steps, from a play-through that followed only the on-screen hints. A drill with nowhere to send its ore now says it needs its own Smelter, and how to craft one from 6 stone.

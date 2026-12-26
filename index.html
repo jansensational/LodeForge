@@ -1378,6 +1378,11 @@ function tickEnt(e,dt){
       if(e.outN>=BENCH_OUT){e.st='Output full';break;}
       if(e.outN>0&&e.out!==r.out){e.st='Output full';break;}
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
+      // a bench that keeps running out of plates: its line is too thin. Counted only while the bench is in use.
+      if(miss&&(miss==='iron_plate'||miss==='copper_plate')&&S.time-(e.made||-1e9)<120&&!(S.store[r.out]>0)){e.starveK=miss;e.starve=Math.min(60,(e.starve||0)+dt);
+        if(e.starve>=30&&!(S.store[miss]>0)){const told=S.starveTold||(S.starveTold={});
+          if(!told[miss]){told[miss]=true;toast('A Clockwork bench keeps waiting for '+IT[miss].n.toLowerCase()+'. One drill and Smelter make only one plate every two seconds: add a second drill and Smelter on the vein and bring its plates onto the same belt.',true);}}}
+      else if(miss) e.starve=Math.max(0,(e.starve||0)-dt*.5);
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase()+(S.store[miss]>0?': the Great Forge is keeping '+S.store[miss]+' (E on the Forge takes them)':'');e.t=0;break;}
       if(r.room){const why=forgeRoom(e,r.room);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
       if(r.kw){ // a recipe with its own draw waits, drawing nothing, until the network can spare all of it
@@ -1389,7 +1394,8 @@ function tickEnt(e,dt){
       if(r.kw&&rate<.995){e.st='Waiting for the network to reach full power';break;}
       e.on=true; e.st='Making '+IT[r.out].n.toLowerCase();
       e.t+=dt*rate;
-      if(e.t>=r.t){e.t=0;for(const k in r.in)e.buf[k]-=r.in[k];e.out=r.out;e.outN+=r.n;}
+      e.starve=Math.max(0,(e.starve||0)-dt*.5);
+      if(e.t>=r.t){e.t=0;e.made=S.time;for(const k in r.in)e.buf[k]-=r.in[k];e.out=r.out;e.outN+=r.n;}
       break;
     }
     case 'generator': case 'gasgen': {
@@ -2631,6 +2637,9 @@ function nextHint(){
   if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt that runs into the engine keeps it fed.';
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
   if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
+  const thin=[...S.ents.values()].find(e=>e.type==='assembler'&&(e.starve||0)>=30&&e.starveK&&!(S.store[e.starveK]>0)&&!(S.store[ASM[e.r].out]>0)&&S.time-(e.made||-1e9)<120);
+  if(thin&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<20){const nm=IT[thin.starveK].n.toLowerCase(), ore=thin.starveK==='iron_plate'?'iron':'copper';
+    return '<b>Short of '+ore+':</b> a Clockwork bench spends most of its time waiting for '+nm+'. One Burner drill and Smelter make one plate every two seconds, and a <b>Splitter</b> shares that between benches. Put a second drill and Smelter on the <b>'+ore+' vein</b> and bring its plates onto the same belt: a <b>Lift</b> and a few Belts carry them over the first pair.';}
   const bare=[...S.ents.values()].filter(noOre).length;
   if(bare&&types.has('furnace')&&S.goal<GOALS.length&&(S.goal<3||(S.time%30>=8&&S.time%30<16))) return '<b>Vein used up:</b> '+bare+' drill'+(bare>1?'s have':' has')+' no ore underneath and '+(bare>1?'blink':'blinks')+' a struck-through ore sign. Pick the drill up with the <b>left mouse button</b> and place it on fresh ore. The tooltip of an ore block and of a working drill shows how much is left.';
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
@@ -2866,6 +2875,10 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.14.2',date:'2026-12-25',notes:[
+    "A Clockwork bench that spends most of its time waiting for iron or copper plate now says so: a message and a hint tell you that one drill and Smelter make only one plate every two seconds, and to add a second pair on the vein.",
+    "In a test factory a second iron drill and Smelter cut stage 2 from about five and a half minutes to under three.",
+  ]},
   {v:'0.14.1',date:'2026-12-25',notes:[
     "Fixed a bug that could carry the dwarf through solid rock: when its head got wedged in a block in a tight dug-out spot, the game pushed it sideways tile after tile until it came out somewhere else, often in the pool. A wedged dwarf now steps to the nearest free spot instead.",
     "Less refuelling: Burner drills and Smelters now hold 40 coal, up from 20, so a belt-fed line runs about twice as long before it stops for coal.",

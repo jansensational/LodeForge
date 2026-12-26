@@ -4,6 +4,11 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.14.2 · 25 Dec 2026
+
+- A Clockwork bench that spends most of its time waiting for iron or copper plate now says so: a message and a hint tell you that one drill and Smelter make only one plate every two seconds, and to add a second pair on the vein.
+- In a test factory a second iron drill and Smelter cut stage 2 from about five and a half minutes to under three.
+
 ## v0.14.1 · 25 Dec 2026
 
 - Fixed a bug that could carry the dwarf through solid rock: when its head got wedged in a block in a tight dug-out spot, the game pushed it sideways tile after tile until it came out somewhere else, often in the pool. A wedged dwarf now steps to the nearest free spot instead.

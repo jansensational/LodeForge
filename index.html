@@ -1152,9 +1152,9 @@ function makeEnt(type,x,y,dir){
 }
 
 // ---------- logistics ----------
-// Burner fuel. One coal mines DRILL_PER ore or smelts 4 plates (6 with Bellows smelters). The tanks hold 20 coal,
+// Burner fuel. One coal mines DRILL_PER ore or smelts 4 plates (6 with Bellows smelters). The tanks hold 40 coal,
 // so a full load lasts a drill about 5 minutes 20 seconds. A belt that runs into a drill or Smelter feeds it coal.
-const DRILL_PER=10, DRILL_TANK=200, SMELT_TANK=80, SCOOP=5;
+const DRILL_PER=10, DRILL_TANK=400, SMELT_TANK=160, SCOOP=5;
 // a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
 // a drill with no ore under it: its vein ran out, or it was never on ore
 const digs=t=>TP[t].ore||t===STONE; // what a drill can work: ore, or plain stone at half speed
@@ -1245,6 +1245,14 @@ function canEver(t,item){
   }
   return false;
 }
+// A belt that brings the Great Forge a canister it already has a dozen of: the Forge burns it off, so the
+// rest of the line keeps moving. (A pump standing right against the Forge still just stops.)
+const spillSaid={};
+function spillCan(t,item){
+  if(!t||t.type!=='core'||!CAN_GAS[item]||(S.store[item]||0)<FORGE_CANS) return false;
+  if(!spillSaid[item]){spillSaid[item]=true;toast('The Great Forge already keeps '+FORGE_CANS+' '+IT[item].n.toLowerCase()+'s and burns off any more that a belt brings. Pick up the pump that fills them, or point it at a chest.',true);}
+  coreFlash=1; return true;
+}
 function passBench(b,item){
   if(b.type!=='assembler') return false;
   // an ingredient the bench is full of passes on only while the bench is stuck waiting for a different one,
@@ -1295,7 +1303,7 @@ function tickEnt(e,dt){
       if(its.length&&its[0].p>=1){
         let t=e.type==='belt'?entAt(e.x+e.dir,e.y):entAt(e.x,e.y+e.dir);
         if(t&&t.type==='airlock'&&e.type==='belt') t=throughLock(t,e.dir);
-        if(t&&(accept(t,its[0].item)||passBench(t,its[0].item))){its.shift();e.blk=0;e.jam=null;}
+        if(t&&(accept(t,its[0].item)||passBench(t,its[0].item)||spillCan(t,its[0].item))){its.shift();e.blk=0;e.jam=null;}
         else if(t&&!canEver(t,its[0].item)){ // the thing ahead will never take this: say so, rather than sit there silently
           e.blk=(e.blk||0)+dt;
           if(e.blk>5){e.jam=machineName(t)+' will not take '+IT[its[0].item].n.toLowerCase();
@@ -1310,7 +1318,7 @@ function tickEnt(e,dt){
       if(its.length&&its[0].p>=1){
         let a=entAt(e.x+e.dir,e.y); if(a&&a.type==='airlock') a=throughLock(a,e.dir);
         const b=entAt(e.x,e.y-1), ways=e.alt?[b,a]:[a,b]; let sent=false;
-        for(const t of ways) if(t&&(accept(t,its[0].item)||passBench(t,its[0].item))){its.shift();e.alt=t===a?1:0;e.blk=0;e.jam=null;sent=true;break;}
+        for(const t of ways) if(t&&(accept(t,its[0].item)||passBench(t,its[0].item)||spillCan(t,its[0].item))){its.shift();e.alt=t===a?1:0;e.blk=0;e.jam=null;sent=true;break;}
         if(!sent){ const live=ways.filter(Boolean);
           if(live.length&&live.every(t=>!canEver(t,its[0].item))){e.blk=(e.blk||0)+dt;
             if(e.blk>5){e.jam=machineName(live[0])+' will not take '+IT[its[0].item].n.toLowerCase();
@@ -1428,7 +1436,9 @@ function tickEnt(e,dt){
     case 'still': {
       e.on=false; e.np=false;
       const i=e.y*WW+e.x;
-      if(e.water<=0){const got=takeGas(e.x,e.y,'w',Math.min(1,.4*dt*4),1);e.water+=got;}
+      if(e.water<=0){const got=takeGas(e.x,e.y,'w',Math.min(1,.4*dt*4),1);e.water+=got;
+        if(got>0)e.drank=true;
+        if(e.drank&&!e.pitTold&&S.wa[i]<.2&&S.wa[i+WW]<.2){e.pitTold=true;toast('A Galvanic still has drunk its pool down. The empty basin is now a pit, and CO₂ gathers in it: lay blocks or catwalks across before you walk over it.',true);}}
       if(e.water<=0){e.st='Needs water: stand it in a pool or feed water casks (F). A drill on the aquifer rock just west of the Forge brings up casks without end';break;}
       if(gasOpen(e.x,e.y)&&pres(i)>3){e.st='Air too dense: gas has nowhere to go';break;}
       const rate=drawPower(e); if(!rate) break;
@@ -1739,6 +1749,15 @@ function hitRect(x,y,w,h){
 }
 function updatePlayer(dt){
   const p=S.player;
+  // Wedged in rock (a block set on the dwarf, or a tight corner): step to the nearest free spot, up first.
+  // Without this the wall push below shoved the dwarf a tile sideways every frame, right through solid stone.
+  if(hitRect(p.x,p.y,p.w,p.h)){
+    let done=false;
+    for(let r=1;r<=4&&!done;r++) for(const [ox,oy] of [[0,-r],[-r,0],[r,0],[-r,-r],[r,-r],[0,r]])
+      if(!hitRect(p.x+ox,p.y+oy,p.w,p.h)){p.x+=ox;p.y+=oy;done=true;break;}
+    p.vx=p.vy=0; if(!done) return;
+  }
+  const px0=p.x, py0=p.y;
   const L=keys.has('KeyA')||keys.has('ArrowLeft'), R=keys.has('KeyD')||keys.has('ArrowRight');
   const wi=Math.floor(p.y+p.h*.6)*WW+Math.floor(p.x+p.w/2), swim=S.wa[wi]>.45;
   const wasSwim=p.swim; p.swim=swim;
@@ -1767,7 +1786,7 @@ function updatePlayer(dt){
   p.x+=p.vx*dt;
   if(hitRect(p.x,p.y,p.w,p.h)){
     if(p.ground&&p.vx!==0&&!hitRect(p.x,p.y-1.02,p.w,p.h)) p.y-=1.02;
-    else{ if(p.vx>0)p.x=Math.floor(p.x+p.w)-p.w-1e-4; else p.x=Math.floor(p.x)+1+1e-4; p.vx=0; }
+    else{ if(p.vx>0)p.x=Math.floor(p.x+p.w)-p.w-1e-4; else if(p.vx<0)p.x=Math.floor(p.x)+1+1e-4; p.vx=0; if(hitRect(p.x,p.y,p.w,p.h))p.x=px0; }
   }
   const oldBottom=p.y+p.h;
   p.y+=p.vy*dt; p.ground=false;
@@ -1784,6 +1803,7 @@ function updatePlayer(dt){
     else p.y=Math.floor(p.y)+1+1e-4;
     p.vy=0;
   }
+  if(hitRect(p.x,p.y,p.w,p.h)){p.x=px0;p.y=py0;p.vx=p.vy=0;} // still in rock: stay where the frame began, which was free
   p.x=clamp(p.x,1,WW-2); p.y=clamp(p.y,1,WH-3);
 }
 
@@ -2606,7 +2626,7 @@ function nextHint(){
   // --- machines that have stopped for want of coal: easy to miss from across the hall ---
   const dry=[...S.ents.values()].filter(outOfCoal);
   if(dry.length&&S.goal<GOALS.length&&(S.goal<3||S.time%30<8)){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
-    return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (20 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
+    return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
   const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
   if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt that runs into the engine keeps it fed.';
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
@@ -2846,6 +2866,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.14.1',date:'2026-12-25',notes:[
+    "Fixed a bug that could carry the dwarf through solid rock: when its head got wedged in a block in a tight dug-out spot, the game pushed it sideways tile after tile until it came out somewhere else, often in the pool. A wedged dwarf now steps to the nearest free spot instead.",
+    "Less refuelling: Burner drills and Smelters now hold 40 coal, up from 20, so a belt-fed line runs about twice as long before it stops for coal.",
+    "A Gas pump left filling a belt can no longer jam the line to the Great Forge. Once the Forge keeps 12 canisters of a kind it burns off any more that a belt brings, and says so once.",
+    "A Galvanic still that drinks its pool dry now warns you that the empty basin is a pit where CO₂ gathers.",
+  ]},
   {v:'0.14.0',date:'2026-12-25',notes:[
     "New machine, the Splitter (2 iron plates, 2 gears): a belt with two ways out. Every other item goes straight on and the rest go up into the Belt or Lift on top of it, so one line can feed two benches. If one way is full, everything takes the other.",
     "Benches are now meant to be fed by belt: F loads parts for only 3 crafts at a time. A belt, lift, splitter or pump that runs into a bench still fills it to the brim (12 crafts) and keeps it running without you.",

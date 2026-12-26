@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.14.1 · 25 Dec 2026
+
+- Fixed a bug that could carry the dwarf through solid rock: when its head got wedged in a block in a tight dug-out spot, the game pushed it sideways tile after tile until it came out somewhere else, often in the pool. A wedged dwarf now steps to the nearest free spot instead.
+- Less refuelling: Burner drills and Smelters now hold 40 coal, up from 20, so a belt-fed line runs about twice as long before it stops for coal.
+- A Gas pump left filling a belt can no longer jam the line to the Great Forge. Once the Forge keeps 12 canisters of a kind it burns off any more that a belt brings, and says so once.
+- A Galvanic still that drinks its pool dry now warns you that the empty basin is a pit where CO₂ gathers.
+
 ## v0.14.0 · 25 Dec 2026
 
 - New machine, the Splitter (2 iron plates, 2 gears): a belt with two ways out. Every other item goes straight on and the rest go up into the Belt or Lift on top of it, so one line can feed two benches. If one way is full, everything takes the other.

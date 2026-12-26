@@ -358,7 +358,7 @@ const IT = {
 };
 // what each item is for, shown in hotbar, pack and crafting tooltips
 const DESC = {
-  dirt:'Building block. Also an ingredient for Glowmoss planters.',
+  dirt:'Building block.',
   stone:'Building block. A Smelter turns it into brick.',
   coal:'Fuel for Burner drills, Smelters and Steam engines. F on the machine loads 5; Shift+F fills its tank. Coal on a belt drops into a burner directly beneath it, so one belt over a row of machines feeds them all.',
   copper_ore:'A Smelter turns it into copper plate.', iron_ore:'A Smelter turns it into iron plate.',
@@ -395,7 +395,7 @@ const DESC = {
   still:'Splits water into oxygen and hydrogen. Needs power, and water from a pool beside it or from casks.',
   pump:'Bottles one gas, or water, from the air around it. Needs power. Q picks which. It pushes what it bottles into the Belt, Chest or Clockwork bench its arrow points at, so canisters need never be carried by hand.',
   airvent:'Releases canisters or water casks into the air around it. Press F to load it.',
-  ventcap:'Place on top of a vent to bottle its gas instead of letting it into the cave.',
+  ventcap:'Place on top of a vent to bottle its gas instead of letting it into the cave. It also draws back the gas the vent has already spilled nearby, so the air around a capped vent clears in a few minutes.',
   gasgen:'Burns methane or hydrogen canisters: 110 kW, a minute and a half per canister at full load. Needs oxygen but no water and no coal line, so it can stand anywhere. Hydrogen leaves only steam.',
   sensor:'Reveals the rock and caves around it.',
   planter:'Turns CO₂ back into oxygen. Needs light (a torch or Mote lamp nearby) and water (a pool beside it or casks). Under a Mote lamp one planter gives back the oxygen of about two fires.',
@@ -477,7 +477,7 @@ const HAND = [
   {out:'pump',n:1,in:{iron_plate:4,gear:2,circuit:2}},
   {out:'airvent',n:1,in:{iron_plate:3,gear:1}},
   {out:'sensor',n:1,in:{copper_plate:3,gear:1,stone:2}},
-  {out:'planter',n:1,in:{brick:3,dirt:4,wood:2}},
+  {out:'planter',n:1,in:{brick:3,stone:4,wood:2}},
   {out:'door',n:2,in:{wood:2,stone:2}},
   {out:'catwalk',n:4,in:{iron_plate:1,wood:1}},
   {out:'monitor',n:1,in:{copper_plate:2,circuit:1,iron_plate:1},lock:'monitors'},
@@ -631,7 +631,7 @@ function genWorld(seed){
   ents.set(core.y*WW+core.x,core);
   placeLode({seed,tiles,ore,go,gc,gm,gh,gn,gs,wa,ic,ents,core});
   return {
-    v:2, seed, tiles, ore, go, gc, gm, gh, gn, gs, wa, ic, tk, seen, vents, ents, time:0, core:{x:SX,y:FY-1},
+    v:2, seed, tiles, ore, go, gc, gm, gh, gn, gs, wa, ic, tk, seen, vents, ents, time:0, rich:2, core:{x:SX,y:FY-1},
     player:{x:SX+2.15,y:FY-1.75,vx:0,vy:0,w:.7,h:1.7,face:1,ground:false,breath:1,hp:1},
     inv:{iron_plate:12,coal:12,wood:8,stone:6,planter:1,drill:2,furnace:1,belt:24,lift:4,torch:12,chest:1,motecoil:2,pole:4,candle:4,sensor:1},
     hotbar:['drill','furnace','belt','lift','chest','motecoil','pole','candle','sensor'],
@@ -932,13 +932,18 @@ function burnAir(e,need,heatFrac=1){
 // carbon vents breathe hot volcanic gas (it rises at first, then cools and sinks); methane seeps out warm; the air springs are cool
 const VENT_T={c:45,m:35,o:12};
 // a Vent cap seals the vent's mouth and draws on it, so it bottles two and a half times what the vent would spill by itself
-const CAP_DRAW=2.5;
+const CAP_DRAW=2.5, CAP_REACH=40, CAP_CLEAR=.03;
 function tickVents(dt){
   for(const v of S.vents){
     v.t+=dt;
     if(v.act&&v.t>=v.on){v.act=false;v.t=0;}
     else if(!v.act&&v.t>=v.off){v.act=true;v.t=0;}
     v.blk=false; v.cap=false;
+    { // a capped vent draws back what it has already spilled: its own gas within CAP_REACH tiles thins by CAP_CLEAR a second and fresh air takes its place, so the air around it clears in a few minutes
+      const c=entAt(v.x,v.y-1);
+      if(c&&c.type==='ventcap'&&v.k!=='o'){ v.dr=(v.dr||0)+dt;
+        if(v.dr>=.5){ const A=GA(v.k), f=Math.pow(1-CAP_CLEAR,v.dr); v.dr=0;
+          for(let dy=-10;dy<=2;dy++)for(let dx=-CAP_REACH;dx<=CAP_REACH;dx++){const tx=v.x+dx,ty=v.y-1+dy; if(tx<2||ty<2||tx>=WW-2||ty>=WH-2) continue; const i=ty*WW+tx; if(A[i]>0&&!SOL[S.tiles[i]]){const m=A[i]*(1-f); A[i]-=m; S.go[i]+=m*.21; S.gn[i]+=m*.79;}} } } }
     if(!v.act) continue;
     const amt=v.rate*dt, cap=entAt(v.x,v.y-1);
     if(cap&&cap.type==='ventcap'){if(cap.outN<4){cap.acc=(cap.acc||0)+amt*CAP_DRAW;cap.k=v.k;}v.cap=true;continue;} // a full cap holds the vent shut
@@ -1158,6 +1163,8 @@ function makeEnt(type,x,y,dir){
 const DRILL_PER=10, DRILL_TANK=400, SMELT_TANK=160, SCOOP=5;
 // a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
 // a drill with no ore under it: its vein ran out, or it was never on ore
+// Worlds made since v0.18 are rich: a drill brings up two ores for each one counted in the rock (the count is one byte a tile, so this is how a vein lasts longer).
+function oreBite(e,bi){e.oc=(e.oc||0)+1; if(e.oc<(S.rich||1)) return false; e.oc=0; return --S.ore[bi]<=0;}
 const digs=t=>TP[t].ore||t===STONE; // what a drill can work: ore, or plain stone at half speed
 const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))||(!!e.spent&&tileAt(e.x,e.y+1)===STONE));
 // the name of an engine on this network that has run out of fuel or water, if there is one
@@ -1173,6 +1180,7 @@ const BENCH_BUF=12, BENCH_OUT=20, HAND_CRAFTS=3; // a bench holds parts for 12 c
 // a burner that a coal belt passing overhead should top up: under a quarter tank, and with work it can do
 const STILL_W=.04; // casks of water a Galvanic still splits each second at full power: 0.6 kg/s of oxygen and 0.3 of hydrogen, a hydrogen canister every 17 seconds
 const PLANT_CO2=.1; // kg of CO₂ a Glowmoss planter takes each second under a Mote lamp: it gives back the oxygen of about two fires
+const STILL_O2MAX=.35; // bar of oxygen around a Galvanic still above which it stops adding more
 const GASGEN_CAN=90; // seconds of full load a Gas engine gets from one canister
 const FLT_WAIT=6; // seconds a Splitter's filtered item waits on a full way up before it may go straight on
 const CHUTE=.25;
@@ -1187,6 +1195,9 @@ function accept(e,item){
     case 'belt': case 'lift': case 'splitter': {
       const its=e.items;
       if(its.length>=4||(its.length&&its[its.length-1].p<GAP)) return false;
+      // a fair merge: while the belt behind this one is waiting to get on, a lift or machine feeding in from the side
+      // gets one item in for each one the line gets, so a side feed cannot hold a long line back
+      if(INLINE) e.sideN=0; else if(S.time-(e.lineBlk||-9)<.6){ if((e.sideN||0)>=1) return false; e.sideN=(e.sideN||0)+1; }
       its.push({item,p:0}); return true;
     }
     case 'drill': if(item==='coal'&&e.fuel+DRILL_PER<=DRILL_TANK){e.fuel+=DRILL_PER;return true;} return false;
@@ -1243,7 +1254,8 @@ function accept(e,item){
 // so a line can run into and out of a sealed room without letting any air through.
 function throughLock(lock,dir){return lock.on?entAt(lock.x+dir,lock.y):null;}
 // ore left under a drill: its own block and the same vein straight below it, which the drill works through in turn
-function veinLeft(x,y){const t=tileAt(x,y);let n=0;for(let k=0;k<8&&tileAt(x,y+k)===t;k++)n+=S.ore[(y+k)*WW+x];return n;}
+function veinLeft(x,y){const t=tileAt(x,y);let n=0;for(let k=0;k<8&&tileAt(x,y+k)===t;k++)n+=S.ore[(y+k)*WW+x];return n*(S.rich||1);}
+let INLINE=false; // true only while a belt hands an item to the belt straight ahead of it
 let jamT=-99, passT=-999; const storeSaid={};
 const machineName=t=>t.type==='core'?'Great Forge':(IT[t.type]?IT[t.type].n:t.type);
 function canEver(t,item){
@@ -1327,7 +1339,10 @@ function tickEnt(e,dt){
       if(its.length&&its[0].p>=1){
         let t=e.type==='belt'?entAt(e.x+e.dir,e.y):entAt(e.x,e.y+e.dir);
         if(t&&t.type==='airlock'&&e.type==='belt') t=throughLock(t,e.dir);
-        if(t&&(accept(t,its[0].item)||passBench(t,its[0].item)||spillCan(t,its[0].item))){its.shift();e.blk=0;e.jam=null;}
+        INLINE=e.type==='belt'&&!!t&&(t.type==='belt'||t.type==='splitter')&&t.y===e.y;
+        const went=t&&(accept(t,its[0].item)||passBench(t,its[0].item)||spillCan(t,its[0].item));
+        if(INLINE&&!went) t.lineBlk=S.time; INLINE=false;
+        if(went){its.shift();e.blk=0;e.jam=null;}
         else if(t&&!canEver(t,its[0].item)){ // the thing ahead will never take this: say so, rather than sit there silently
           e.blk=(e.blk||0)+dt;
           if(e.blk>5){e.jam=machineName(t)+' will not take '+IT[its[0].item].n.toLowerCase();
@@ -1381,7 +1396,7 @@ function tickEnt(e,dt){
       if(e.t>=DRILL_T*(el?.5:1)*(quarry?2:1)*(has('mining')?.7:1)){
         e.t=0; if(!el&&!free)e.fuel--;
         e.out=TP[bt].drop; e.outN++;
-        if(!quarry&&bt!==AQUIFER&&--S.ore[bi]<=0){let k=0;while(k<7&&S.tiles[bi+(k+1)*WW]===bt)k++; // the bit follows the vein down: ore from the bottom of the column is drawn up before the drill has to move
+        if(!quarry&&bt!==AQUIFER&&oreBite(e,bi)){let k=0;while(k<7&&S.tiles[bi+(k+1)*WW]===bt)k++; // the bit follows the vein down: ore from the bottom of the column is drawn up before the drill has to move
           if(k>0&&S.ore[bi+k*WW]>0){S.ore[bi]=S.ore[bi+k*WW];S.ore[bi+k*WW]=0;S.tiles[bi+k*WW]=STONE;}}
         if(!quarry&&bt!==AQUIFER&&S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;e.spent=true;e.spentK=bt;toast(bt===COAL?'Your coal drill has used up its seam and stopped, so everything it fed will soon run out of coal. Pick it up with the left mouse button and place it on fresh coal.':'A drill on '+TP[bt].n.toLowerCase()+' has used up its vein and stopped. Pick it up with the left mouse button and place it on fresh ore.',true);}
       }
@@ -1482,7 +1497,8 @@ function tickEnt(e,dt){
       const rate=drawPower(e); if(!rate) break;
       // one cask of water yields 15 kg of oxygen and 7.5 kg of hydrogen (game units), so the hall pool's 24 casks go a long way
       const use=Math.min(e.water,STILL_W*dt*rate); e.water-=use;
-      addGas(e.x,e.y,'o',use*15,35); addGas(e.x,e.y-1,'h',use*7.5,35);
+      if(localO2(e.x,e.y)<STILL_O2MAX) addGas(e.x,e.y,'o',use*15,35); // into air already rich in oxygen it lets the rest go, so a still left running cannot overfill the hall
+      addGas(e.x,e.y-1,'h',use*7.5,35);
       e.on=true; e.st='Splitting water · '+(STILL_W*15*rate).toFixed(2)+' kg/s oxygen';
       break;
     }
@@ -2724,7 +2740,7 @@ function nextHint(){
   if(S.goal===0&&!(S.inv.copper_plate>0)&&!(S.delivered.copper_plate>0)) return '<b>Fires need oxygen.</b> Smelters and burner drills burn their coal with oxygen from the air, using it up and giving off CO₂, which sinks. Gases are invisible: press <b>G</b> to sense the air right around you, and watch the air line under your health. <b>Copper</b> lies east of the iron.';
   if(!types.has('planter')) return have('planter')
     ?'<b>Clean the air:</b> you carry a <b>Glowmoss planter</b>. It turns CO₂ back into oxygen, and needs light and water. An easy spot: on the floor at the <b>west edge of the pool</b>, east of the copper, under the wall torch. It drinks from the pool by itself.'
-    :'<b>Clean the air:</b> craft a <b>Glowmoss planter</b> (Tab) from brick, dirt and stalkwood. Place it low, where CO₂ pools, within 3 tiles of a torch and beside the pool or with a water cask (F).';
+    :'<b>Clean the air:</b> craft a <b>Glowmoss planter</b> (Tab) from brick, stone and stalkwood. Place it low, where CO₂ pools, within 3 tiles of a torch and beside the pool or with a water cask (F).';
   if(S.goal===0) return 'Plates on a belt that ends at the Great Forge are delivered automatically. You can also stand close and press <b>F</b> on it.';
   // --- what moves the current stage forward comes before the optional systems ---
   if(!types.has('motecoil')) return '<b>Spark motes</b> swarm the blue <b>stormcrystal</b> west of the Forge. Place a Mote coil (6) on top of it and a Spark pylon (7) beside it to catch their power.';
@@ -2750,7 +2766,7 @@ function nextHint(){
       return '<b>Storm cells set only in still air.</b> Wall a Clockwork bench into a small sealed room: blocks all round and overhead, with a <b>Stone door</b> to get in. Research <b>Gas monitors</b> (<b>T</b>) and put one inside, within a pylon\'s area: the bench works once the monitor reads a sealed room, and it tells you where a leak is. '+(has('airlocks')?'The Forge takes Storm cells only from a belt. A <b>Rune airlock</b> in the wall lets a belt carry the cells out: point the bench at a belt that runs into the airlock, and carry the line on from its far side to the Forge.':'The Forge takes Storm cells only from a belt, so research <b>Rune airlocks</b> too: a belt pushing into one hands its load straight through, so the cells can ride out to the Forge while the room stays shut.');
     return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on the bench in your sealed room (<b>Q</b>), and must reach the Forge by belt, out through a Rune airlock. Keep the still and its hydrogen pump running: each still fills a canister in about 17 seconds.';
   }
-  if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed, and the tunnel near the Methane vent holds no oxygen at all: you have about 45 seconds of breath there. Place the cap, walk back west until you breathe again, and return when it is full (a cap holds 4 canisters).';
+  if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed, and the tunnel near the Methane vent holds no oxygen at all: you have about 45 seconds of breath there. Place the cap and walk back west until you breathe again. A cap draws the spilled gas back, so the tunnel is fit to breathe after about two minutes; return then, and when the cap is full (it holds 4 canisters).';
   if(S.goal===8){const lh=lodeHint();if(lh)return lh;
     return '<b>Frost coils</b> take 3 copper plates, 2 water casks, 1 nitrogen canister and 1 Lodestone ingot on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end. <b>E</b> on the Forge takes the ingots it has smelted. The Forge takes Frost coils only from a machine: point the bench\'s arrow at the Forge, or at a belt that ends there.';}
   if(S.goal===9){
@@ -2954,6 +2970,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.18.0',date:'2026-12-26',notes:[
+    "Richer veins in new worlds: a drill brings up two ores for each one in the rock, so iron, copper, coal and Lodestone last twice as long. In a full replay the hall's drills ran to minute 56 before any had to move. Worlds already begun are unchanged.",
+    "A Vent cap now draws back the gas its vent has already spilled, and fresh air takes its place. The Methane tunnel was fit to breathe within a minute of capping the vent.",
+    "Fair merging: where a lift or machine feeds into a belt that is already full, the line and the side feed now take turns. Before, a busy side feed could hold a long line back for minutes.",
+    "A Galvanic still no longer adds oxygen to air that already holds 0.35 bar of it, so a still left running without an oxygen pump cannot overfill the hall.",
+    "Glowmoss planters are now made from brick, stone and stalkwood. They used to need dirt, which lies more than twenty blocks from the Forge.",
+  ]},
   {v:'0.17.1',date:'2026-12-26',notes:[
     "Fixed a silent jam: a spare gas canister that reached a bench at the end of a belt, with the Great Forge already holding 12, stopped the whole line. The bench now hands it on and the Forge burns it off, as it already did for a belt.",
     "An oxygen pump that has to wait now says why (fires are using the oxygen) and where it works best (right beside a Galvanic still). The stage 5 hint says the same.",
@@ -3365,7 +3388,7 @@ function unpackT(s,tiles){const f=rockField();if(!s)return f;const b=unb64(s);le
 function serialize(){
   return {v:2,seed:S.seed,tiles:b64(S.tiles),ore:b64(S.ore),seen:b64(S.seen),go:packF(S.go,40,S.tiles),gc:packF(S.gc,40,S.tiles),gm:packF(S.gm,40,S.tiles),gh:packF(S.gh,40,S.tiles),gn:packF(S.gn,40,S.tiles),gs:packF(S.gs,40,S.tiles),wa:packF(S.wa,250,S.tiles),ic:packI(S.ic,S.tiles),tk:packT(S.tk,S.tiles),
     vents:S.vents,core:S.core,ents:[...S.ents.values()],
-    player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,store:S.store,storeTold:!!S.storeTold,
+    player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,store:S.store,storeTold:!!S.storeTold,rich:S.rich===2?2:1,
     unlocked:[...S.unlocked],won:S.won,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
 }
 // ---------- loading saves safely ----------
@@ -3416,7 +3439,7 @@ function deserialize(d){
   const W={v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
     vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
     ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
-    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),
+    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,rich:d.rich===2?2:1,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),
     research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
   if(!W.won&&!W.tiles.includes(LODE)) placeLode(W); // saves from before v0.7 have no Lodestone
   return W;

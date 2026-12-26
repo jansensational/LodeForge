@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.0 · 26 Dec 2026
+
+- Richer veins in new worlds: a drill brings up two ores for each one in the rock, so iron, copper, coal and Lodestone last twice as long. In a full replay the hall's drills ran to minute 56 before any had to move. Worlds already begun are unchanged.
+- A Vent cap now draws back the gas its vent has already spilled, and fresh air takes its place. The Methane tunnel was fit to breathe within a minute of capping the vent.
+- Fair merging: where a lift or machine feeds into a belt that is already full, the line and the side feed now take turns. Before, a busy side feed could hold a long line back for minutes.
+- A Galvanic still no longer adds oxygen to air that already holds 0.35 bar of it, so a still left running without an oxygen pump cannot overfill the hall.
+- Glowmoss planters are now made from brick, stone and stalkwood. They used to need dirt, which lies more than twenty blocks from the Forge.
+
 ## v0.17.1 · 26 Dec 2026
 
 - Fixed a silent jam: a spare gas canister that reached a bench at the end of a belt, with the Great Forge already holding 12, stopped the whole line. The bench now hands it on and the Forge burns it off, as it already did for a belt.

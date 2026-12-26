@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.17.0 · 26 Dec 2026
+
+- The Galvanic still works twice as fast: a hydrogen canister about every 17 seconds, so the wait in stage 5 and for Storm cells is about half as long. It drinks water twice as fast too.
+- Pumps and canisters: after a third trip carrying canisters by hand, the game points out that a Pump pushes them into the Belt, Chest or bench its arrow points at. A full pump says the same.
+- A fire that is short of air now shows its speed, such as Short of air (60% speed).
+- Glowmoss planters clean two and a half times as much air: under a Mote lamp, one planter gives back the oxygen of about two fires. In a test, six planters kept sixteen fires above 90% speed, where they had nearly stopped without.
+- The Short of air hint now names three cures: Glowmoss planters, a Galvanic still left without an oxygen pump, and the research Bellows smelters.
+- Gas engines burn a canister in a minute and a half, up from 20 seconds, and the research costs 15, down from 25. A new hint suggests one when a bench is short of power and a Vent cap is bottling methane.
+
 ## v0.16.0 · 26 Dec 2026
 
 - Splitter filter: press Q on a Splitter to pick one kind of item. That item goes up into the Lift or Belt on top, and everything else goes straight on. Q steps through each item the Splitter has carried, then turns the filter off.

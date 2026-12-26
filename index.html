@@ -393,12 +393,12 @@ const DESC = {
   charge:'Place it and stand back: after a 3-second fuse it destroys every block within about 2 tiles. Far faster than digging, but nothing can be salvaged, ore included. Mine it before it goes off to defuse it.',
   candle:'Burns for 60 seconds and releases oxygen as it does. An emergency air supply.',
   still:'Splits water into oxygen and hydrogen. Needs power, and water from a pool beside it or from casks.',
-  pump:'Bottles one gas, or water, from the air around it. Needs power. Q picks which.',
+  pump:'Bottles one gas, or water, from the air around it. Needs power. Q picks which. It pushes what it bottles into the Belt, Chest or Clockwork bench its arrow points at, so canisters need never be carried by hand.',
   airvent:'Releases canisters or water casks into the air around it. Press F to load it.',
   ventcap:'Place on top of a vent to bottle its gas instead of letting it into the cave.',
-  gasgen:'Burns methane or hydrogen canisters: 110 kW. Needs oxygen. Hydrogen leaves only steam.',
+  gasgen:'Burns methane or hydrogen canisters: 110 kW, a minute and a half per canister at full load. Needs oxygen but no water and no coal line, so it can stand anywhere. Hydrogen leaves only steam.',
   sensor:'Reveals the rock and caves around it.',
-  planter:'Turns CO₂ back into oxygen. Needs light (a torch or Mote lamp nearby) and water (a pool beside it or casks).',
+  planter:'Turns CO₂ back into oxygen. Needs light (a torch or Mote lamp nearby) and water (a pool beside it or casks). Under a Mote lamp one planter gives back the oxygen of about two fires.',
   monitor:'Reads the air of the whole room it stands in: every gas, pressure and temperature. Needs power.',
   airlock:'A powered door: you walk through, gas and water never do. Stack them to fill a corridor.',
   can_o2:'Bottled oxygen. Release it with an Air vent.', can_co2:'Bottled CO₂. Release it with an Air vent, beside planters for instance.',
@@ -445,7 +445,7 @@ const TECHS = [
   {id:'reach', n:'Long arms', desc:'+2 tiles of reach for mining, building and using machines: 6.5 tiles instead of 4.5.', cost:10, packs:['survey'], req:[]},
   {id:'fast_belts', n:'Greased belts', desc:'Every belt and lift moves 60% faster.', cost:20, packs:['survey','schematic'], req:['drafting']},
   {id:'smelting', n:'Bellows smelters', desc:'Smelters work 50% faster, get 6 smelts per coal and need a third less oxygen.', cost:20, packs:['survey','schematic'], req:['drafting']},
-  {id:'gaspower', n:'Gas engines', desc:'Burn methane or hydrogen canisters for 110 kW. Hydrogen burns clean: it only makes water.', cost:25, packs:['survey','schematic'], req:['drafting']},
+  {id:'gaspower', n:'Gas engines', desc:'Burn methane or hydrogen canisters for 110 kW, a minute and a half per canister. Needs no water and no coal line. Hydrogen burns clean: it only makes water.', cost:15, packs:['survey','schematic'], req:['drafting']},
   {id:'monitors', n:'Gas monitors', desc:'Gas monitors read the air of a whole room: every gas, pressure and how much is breathable. Without them you only sense air within 2 tiles.', cost:8, packs:['survey'], req:[]},
   {id:'airlocks', n:'Rune airlocks', desc:'Powered doors sealed by runes: the dwarf passes through, gas and water never do. A belt pushing into one hands its items through to the far side, so a line can run in and out of a sealed room.', cost:10, packs:['survey'], req:[]},
   {id:'sounding', n:'Deep sounding', desc:'Echo sensors reveal twice as far.', cost:12, packs:['survey'], req:[]},
@@ -1171,6 +1171,9 @@ const FORGE_CANS=12;
 const GEN_TANK=400, GEN_BURN=.5, LAB_HOLD=20; // a Steam engine holds 40 coal and burns one every 20 s at full load; a Scriptorium holds 20 of each pack
 const BENCH_BUF=12, BENCH_OUT=20, HAND_CRAFTS=3; // a bench holds parts for 12 crafts and 20 finished pieces; by hand you can load parts for 3
 // a burner that a coal belt passing overhead should top up: under a quarter tank, and with work it can do
+const STILL_W=.04; // casks of water a Galvanic still splits each second at full power: 0.6 kg/s of oxygen and 0.3 of hydrogen, a hydrogen canister every 17 seconds
+const PLANT_CO2=.1; // kg of CO₂ a Glowmoss planter takes each second under a Mote lamp: it gives back the oxygen of about two fires
+const GASGEN_CAN=90; // seconds of full load a Gas engine gets from one canister
 const FLT_WAIT=6; // seconds a Splitter's filtered item waits on a full way up before it may go straight on
 const CHUTE=.25;
 function coalLow(b){
@@ -1191,7 +1194,7 @@ function accept(e,item){
       if(item==='coal'&&e.fuel<GEN_TANK){e.fuel+=10;return true;}
       if(item==='water'&&(e.water||0)<STEAM_TANK){e.water=(e.water||0)+1;return true;} return false;
     case 'gasgen':
-      if((item==='can_gas'||item==='can_h2')&&e.fuel<100){e.fuel+=20;e.fuelK=item==='can_h2'?'h':'m';return true;} return false;
+      if((item==='can_gas'||item==='can_h2')&&e.fuel<GASGEN_CAN*4){e.fuel+=GASGEN_CAN;e.fuelK=item==='can_h2'?'h':'m';return true;} return false;
     case 'still': if(item==='water'&&e.water<=4){e.water+=1;return true;} return false;
     case 'planter': if(item==='water'&&e.water<5){e.water+=1;return true;} return false;
     case 'airvent': if((CAN_GAS[item]||item==='water')&&e.q.length<6){e.q.push(item);return true;} return false;
@@ -1372,7 +1375,7 @@ function tickEnt(e,dt){
         rate=burnAir(e,.01*dt);
         if(rate<.05){e.st='Smothered: no oxygen for its fire';break;}
       }
-      e.on=true; e.st=(rate<.95?'Short of air · ':'')+(quarry?'Quarrying plain stone, at half speed':'Mining '+TP[bt].n.toLowerCase());
+      e.on=true; e.st=(rate<.95?'Short of air ('+Math.round(rate*100)+'% speed) · ':'')+(quarry?'Quarrying plain stone, at half speed':'Mining '+TP[bt].n.toLowerCase());
       if(!el)lowAir(e,rate,dt);
       e.t+=dt*rate;
       if(e.t>=DRILL_T*(el?.5:1)*(quarry?2:1)*(has('mining')?.7:1)){
@@ -1395,7 +1398,7 @@ function tickEnt(e,dt){
       const boost=clamp(localO2(e.x,e.y)/.21,1,1.6);
       const air=burnAir(e,(has('smelting')?.027:.04)*boost*dt,SMELT_HEAT);
       if(air<.05){e.st='Smothered: no oxygen for its fire';break;}
-      e.on=true; e.st=(air<.95?'Short of air · ':boost>1.1?'Oxygen-rich air, burning hot · ':'')+'Smelting '+IT[e.in].n.toLowerCase();
+      e.on=true; e.st=(air<.95?'Short of air ('+Math.round(air*100)+'% speed) · ':boost>1.1?'Oxygen-rich air, burning hot · ':'')+'Smelting '+IT[e.in].n.toLowerCase();
       lowAir(e,air,dt);
       e.t+=dt*air*boost;
       if(e.t>=SMELT_T/(has('smelting')?1.5:1)){e.t=0;e.inN--;e.fuel--;e.out=prod;e.outN++;if(!e.inN){e.in=null;if(e.qN>0){e.in=e.q;e.inN=e.qN;e.q=null;e.qN=0;}}}
@@ -1444,7 +1447,7 @@ function tickEnt(e,dt){
       if(boiler&&e.blockT>0){e.blockT-=dt;e.st='Exhaust blocked: the air above is over '+STEAM_BACKP+' bar, too dense for spent steam to escape';break;}
       if(boiler&&e.heat<1){e.st='Raising steam · '+Math.round(e.heat*100)+'%';n.cap+=PRODUCER.generator*Math.min(1,e.air)*e.heat*e.heat;e.on=e.heat>.3;break;}
       n.cap+=PRODUCER[e.type]*Math.min(1,e.air);
-      e.on=n.load>0; e.st=e.on?(e.air<.95?'Short of air · ':'')+'Running at '+Math.round(n.load*100)+'% load':'Idle: nothing is drawing power';
+      e.on=n.load>0; e.st=e.on?(e.air<.95?'Short of air ('+Math.round(e.air*100)+'% power) · ':'')+'Running at '+Math.round(n.load*100)+'% load':'Idle: nothing is drawing power';
       break;
     }
     case 'motecoil': {
@@ -1478,14 +1481,14 @@ function tickEnt(e,dt){
       if(gasOpen(e.x,e.y)&&pres(i)>3){e.st='Air too dense: gas has nowhere to go';break;}
       const rate=drawPower(e); if(!rate) break;
       // one cask of water yields 15 kg of oxygen and 7.5 kg of hydrogen (game units), so the hall pool's 24 casks go a long way
-      const use=Math.min(e.water,.02*dt*rate); e.water-=use;
+      const use=Math.min(e.water,STILL_W*dt*rate); e.water-=use;
       addGas(e.x,e.y,'o',use*15,35); addGas(e.x,e.y-1,'h',use*7.5,35);
-      e.on=true; e.st='Splitting water · '+(.3*rate).toFixed(2)+' kg/s oxygen';
+      e.on=true; e.st='Splitting water · '+(STILL_W*15*rate).toFixed(2)+' kg/s oxygen';
       break;
     }
     case 'pump': {
       pushOut(e); e.on=false; e.np=false;
-      if(e.outN>=8){const t=entAt(e.x+e.dir,e.y);e.st=(t&&t.type==='core')||(S.store[e.out]||0)>=FORGE_CANS?'Output full: the Great Forge already keeps '+FORGE_CANS+' of these and wants no more':'Output full (8 canisters): nothing takes them';break;}
+      if(e.outN>=8){const t=entAt(e.x+e.dir,e.y);e.st=(t&&t.type==='core')||(S.store[e.out]||0)>=FORGE_CANS?'Output full: the Great Forge already keeps '+FORGE_CANS+' of these and wants no more':'Output full (8 canisters): nothing takes them. Point its arrow at a Belt, Chest or bench (pick it up, R turns it) and it hands them on by itself';break;}
       // oxygen and nitrogen are the air itself: the pump will not thin a room below 0.8 bar, so it cannot suffocate the hall
       // (read as the average of the open tiles around it: the pump's own tile is always the thinnest while it works)
       const near=f=>{let t=0,c=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(gasOpen(e.x+dx,e.y+dy)){t+=f((e.y+dy)*WW+e.x+dx);c++;}return c?t/c:0;};
@@ -1535,7 +1538,7 @@ function tickEnt(e,dt){
       if(!light){e.st='Too dark to grow: needs a lit Mote lamp within 4 tiles, or a torch within 3 at a third of the speed';break;}
       if(e.water<.05) e.water+=takeGas(e.x,e.y,'w',.5,1);
       if(e.water<=0){e.st='Needs water: water casks (F) or a pool beside it';break;}
-      const want=.04*light*dt, got=takeGas(e.x,e.y,'c',want,1);
+      const want=PLANT_CO2*light*dt, got=takeGas(e.x,e.y,'c',want,1);
       if(got<want*.05){e.st='Waiting for CO₂ in the air around it';break;}
       e.water=Math.max(0,e.water-got*.09);
       addGas(e.x,e.y,'o',got*.73);
@@ -1592,7 +1595,7 @@ function entContents(e){
   if(e.type==='drill'){add(e.out,e.outN);add('coal',Math.floor(e.fuel/DRILL_PER));}
   if(e.type==='edrill') add(e.out,e.outN);
   if(e.type==='generator'){add('coal',Math.floor(e.fuel/10));add('water',Math.floor(e.water||0));}
-  if(e.type==='gasgen') add(e.fuelK==='h'?'can_h2':'can_gas',Math.floor(e.fuel/20));
+  if(e.type==='gasgen') add(e.fuelK==='h'?'can_h2':'can_gas',Math.floor(e.fuel/GASGEN_CAN));
   if(e.type==='still'||e.type==='planter') add('water',Math.floor(e.water));
   if(e.type==='pump'||e.type==='ventcap') add(e.out,e.outN);
   if(e.type==='airvent') for(const k of e.q) add(k,1);
@@ -1661,7 +1664,7 @@ function shortFires(){let n=0,all=0;for(const a of S.ents.values())if(a.type==='
 function lowAir(e,a,dt){
   if(S.airTold)return;
   if(S.airTold1){ // told once about one fire: speak again only when most of the fires are short
-    if(a<.95&&S.time-(S.airT||0)>5){S.airT=S.time;const f=shortFires();if(f.n>=4&&f.n>=f.all*.6){S.airTold=true;toast('Most of your fires are now short of air: the whole hall is running low on oxygen. Grow Glowmoss in planters under Mote lamps to turn the CO₂ back, or load an Air vent with oxygen canisters (F) to release them into the hall.',true);}}
+    if(a<.95&&S.time-(S.airT||0)>5){S.airT=S.time;const f=shortFires();if(f.n>=4&&f.n>=f.all*.6){S.airTold=true;toast('Most of your fires are now short of air: the whole hall is running low on oxygen. Grow Glowmoss in planters under Mote lamps to turn the CO₂ back (one planter serves about two fires), or load an Air vent with oxygen canisters (F) to release them into the hall.',true);}}
     return;}
   e.low=a<.95?(e.low||0)+dt:Math.max(0,(e.low||0)-dt);
   if(e.low>=20&&!S.airTold1){S.airTold1=true;toast('A fire here is short of air and burns slowly: the fires around it use up the oxygen faster than fresh air drifts in. Burn an Air candle beside it, grow Glowmoss under a lamp nearby, or set the fires further apart. G senses the air where you stand.',true);}
@@ -1733,6 +1736,8 @@ function collect(e){
   else if(e.items){heavy=e.items.some(it=>it.item===HEAVY);for(const it of e.items)if(it.item!==HEAVY)g(it.item,1);e.items=e.items.filter(it=>it.item===HEAVY);}
   else if(e.packs){for(const k in e.packs)g(k,e.packs[k]);e.packs={};}
   else if(e.outN){if(e.out===HEAVY)heavy=true;else{g(e.out,e.outN);e.outN=0;}}
+  if(e.type==='pump'&&Object.keys(got).length&&!S.pumpTold){S.pumpHand=(S.pumpHand||0)+1; // the third trip by hand: say there is a better way
+    if(S.pumpHand>=3){S.pumpTold=true;setTimeout(()=>toast('No need to carry canisters: a Pump pushes them into the Belt, Chest or Clockwork bench its arrow points at. Pick the pump up, press R to turn it, and place it facing a belt that runs to the bench.',true),1500);}}
   const s=Object.entries(got).map(([k,n])=>'+'+n+' '+IT[k].n.toLowerCase()).join(', ');
   toast(heavy?(s?s+'. ':'')+'Lodestone ore is too heavy to carry: send it up a Lift and along a Belt to the Great Forge.':s||'Nothing to take');
 }
@@ -2698,13 +2703,16 @@ function nextHint(){
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself. To stop carrying coal, lift that drill\'s coal onto a <b>Belt laid over your machines</b>: coal drops into each burner beneath it.';}
   { const ents=[...S.ents.values()], stills=ents.filter(e=>e.type==='still').length;
     const dryH=ents.some(e=>e.type==='assembler'&&ASM[e.r].out==='stormcell'&&e.st&&e.st.startsWith('Needs hydrogen'));
-    if(stills===1&&(dryH||S.goal===6)&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16) return '<b>Waiting on hydrogen:</b> one Galvanic still makes about two hydrogen canisters a minute, and Storm cells need one each. A <b>second Galvanic still</b> with its own pump set to hydrogen doubles that.'; }
+    if(stills===1&&(dryH||S.goal===6)&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16) return '<b>Waiting on hydrogen:</b> one Galvanic still makes about three hydrogen canisters a minute, and Storm cells need one each. A <b>second Galvanic still</b> with its own pump set to hydrogen doubles that.'; }
+  { const ents=[...S.ents.values()];
+    if(S.goal>=7&&S.goal<GOALS.length&&!ents.some(e=>e.type==='gasgen')&&ents.some(e=>e.type==='ventcap')&&ents.some(e=>e.type==='assembler'&&e.st&&e.st.startsWith('Not enough power'))&&S.time%30>=8&&S.time%30<16)
+      return '<b>Methane for power:</b> a bench is short of power, and your Vent cap bottles methane for nothing. A <b>Gas engine</b> ('+(has('gaspower')?'Tab':'research <b>Gas engines</b>, <b>T</b>')+') gives 110 kW for a minute and a half per canister, with no water and no coal line, so it can stand right beside the bench that needs it.'; }
   const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
   if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt of coal that passes over the engine, or runs into it, keeps it fed.';
   { const spent=[...S.ents.values()].filter(e=>(e.type==='drill'||e.type==='edrill')&&e.spent&&e.spentK&&e.spentK!==COAL&&tileAt(e.x,e.y+1)===STONE);
     if(spent.length&&S.goal<GOALS.length&&S.time%30>=20&&S.time%30<24) return '<b>Vein used up:</b> '+(spent.length>1?spent.length+' drills have':'a drill on '+TP[spent[0].spentK].n.toLowerCase()+' has')+' emptied the vein beneath and stopped. Pick '+(spent.length>1?'each':'it')+' up with the left mouse button and place it on fresh ore a tile or two along.'; }
   { const sf=shortFires();
-    if(sf.n>=3&&S.goal<GOALS.length&&S.time%30>=24) return '<b>Short of air:</b> '+sf.n+' of your fires burn slowly because the air around them is low on oxygen. <b>Glowmoss planters</b> under a Mote lamp turn CO₂ back into oxygen, an <b>Air vent</b> loaded with oxygen canisters releases them, and an Air candle helps for a minute. <b>G</b> senses the air where you stand.'; }
+    if(sf.n>=3&&S.goal<GOALS.length&&S.time%30>=24) return '<b>Short of air:</b> '+sf.n+' of your fires burn slowly because the air around them is low on oxygen: each one shows its speed. Three cures: a <b>Glowmoss planter</b> under a Mote lamp gives back the oxygen of about two fires; a <b>Galvanic still</b> with no oxygen pump beside it breathes out enough for about fifteen; and the research <b>Bellows smelters</b> makes every Smelter need a third less.'+(S.ents.size&&[...S.ents.values()].some(e=>e.type==='still')?'':' An Air candle helps for a minute.')+' <b>G</b> senses the air where you stand.'; }
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
   if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
   const thins=[...S.ents.values()].filter(e=>e.type==='assembler'&&(e.starve||0)>=30&&e.starveK&&!(S.store[e.starveK]>0)&&!(S.store[ASM[e.r].out]>0)&&S.time-(e.made||-1e9)<120&&smelters(e.starveK)<2);
@@ -2733,14 +2741,14 @@ function nextHint(){
     if(!types.has('pump')) return '<b>Breath:</b> craft a <b>Gas pump</b> (Tab) and place it inside a pylon\'s area. It bottles one gas from the air right around it; <b>Q</b> picks the gas. Set to oxygen near the Great Forge it fills a canister every few seconds.';
     if(!has('splitting')) return '<b>Hydrogen</b> comes from splitting water. Press <b>T</b> and research <b>Water splitting</b> (10 Delver notes).';
     if(!types.has('still')) return '<b>Hydrogen:</b> craft a <b>Galvanic still</b> and stand it in the pool east of the copper, inside a pylon\'s area. It needs 40 kW.';
-    return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. The pool is small and a still drinks it in a quarter of an hour: before it runs low, put a drill on the <b>aquifer rock</b> in the floor just west of the Forge, which brings up water casks without end, and feed them to the still with <b>F</b>. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
+    return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. The pool is small and a still drinks it in a few minutes: before it runs low, put a drill on the <b>aquifer rock</b> in the floor just west of the Forge, which brings up water casks without end, and feed them to the still with <b>F</b>. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
   }
   if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. Tempering needs a full <b>80 kW</b> at the bench, more than three Mote coils give: craft a <b>Steam engine</b> (Tab), put it inside a pylon\'s area, and load coal (<b>Shift+F</b>) and water casks (<b>F</b>). A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself. The Forge takes frames only from a machine: point the bench\'s arrow at the Forge, or at a belt that ends there.';
   if(S.goal===6){
     const sb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='stormcell');
     if(!sb.length||sb.every(b=>forgeRoom(b,'still')))
       return '<b>Storm cells set only in still air.</b> Wall a Clockwork bench into a small sealed room: blocks all round and overhead, with a <b>Stone door</b> to get in. Research <b>Gas monitors</b> (<b>T</b>) and put one inside, within a pylon\'s area: the bench works once the monitor reads a sealed room, and it tells you where a leak is. '+(has('airlocks')?'The Forge takes Storm cells only from a belt. A <b>Rune airlock</b> in the wall lets a belt carry the cells out: point the bench at a belt that runs into the airlock, and carry the line on from its far side to the Forge.':'The Forge takes Storm cells only from a belt, so research <b>Rune airlocks</b> too: a belt pushing into one hands its load straight through, so the cells can ride out to the Forge while the room stays shut.');
-    return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on the bench in your sealed room (<b>Q</b>), and must reach the Forge by belt, out through a Rune airlock. Keep the still and its hydrogen pump running: each still fills a canister in under a minute.';
+    return '<b>Storm cells</b> take 2 rune circuits, 2 copper plates and 1 hydrogen canister on the bench in your sealed room (<b>Q</b>), and must reach the Forge by belt, out through a Rune airlock. Keep the still and its hydrogen pump running: each still fills a canister in about 17 seconds.';
   }
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
   if(S.goal===8){const lh=lodeHint();if(lh)return lh;
@@ -2946,6 +2954,14 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.17.0',date:'2026-12-26',notes:[
+    "The Galvanic still works twice as fast: a hydrogen canister about every 17 seconds, so the wait in stage 5 and for Storm cells is about half as long. It drinks water twice as fast too.",
+    "Pumps and canisters: after a third trip carrying canisters by hand, the game points out that a Pump pushes them into the Belt, Chest or bench its arrow points at. A full pump says the same.",
+    "A fire that is short of air now shows its speed, such as Short of air (60% speed).",
+    "Glowmoss planters clean two and a half times as much air: under a Mote lamp, one planter gives back the oxygen of about two fires. In a test, six planters kept sixteen fires above 90% speed, where they had nearly stopped without.",
+    "The Short of air hint now names three cures: Glowmoss planters, a Galvanic still left without an oxygen pump, and the research Bellows smelters.",
+    "Gas engines burn a canister in a minute and a half, up from 20 seconds, and the research costs 15, down from 25. A new hint suggests one when a bench is short of power and a Vent cap is bottling methane.",
+  ]},
   {v:'0.16.0',date:'2026-12-26',notes:[
     "Splitter filter: press Q on a Splitter to pick one kind of item. That item goes up into the Lift or Belt on top, and everything else goes straight on. Q steps through each item the Splitter has carried, then turns the filter off.",
     "The filtered item shows as a small badge on the Splitter, and its tooltip names it.",

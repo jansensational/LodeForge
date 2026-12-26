@@ -8,6 +8,8 @@ Play in your browser: https://jansensational.github.io/LodeForge/
 
 You can also open `index.html` directly.
 
+New here? Read [How to play](HOWTOPLAY.md).
+
 ## Feedback
 
 Tell us about bugs and ideas in the #lodeforge channel of the GameTest Discord: https://discord.gg/KHZkNGfgjK

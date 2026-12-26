@@ -1,12 +1,10 @@
 {
-  "version": "0.17.0",
+  "version": "0.17.1",
   "date": "2026-12-26",
   "notes": [
-    "The Galvanic still works twice as fast: a hydrogen canister about every 17 seconds, so the wait in stage 5 and for Storm cells is about half as long. It drinks water twice as fast too.",
-    "Pumps and canisters: after a third trip carrying canisters by hand, the game points out that a Pump pushes them into the Belt, Chest or bench its arrow points at. A full pump says the same.",
-    "A fire that is short of air now shows its speed, such as Short of air (60% speed).",
-    "Glowmoss planters clean two and a half times as much air: under a Mote lamp, one planter gives back the oxygen of about two fires. In a test, six planters kept sixteen fires above 90% speed, where they had nearly stopped without.",
-    "The Short of air hint now names three cures: Glowmoss planters, a Galvanic still left without an oxygen pump, and the research Bellows smelters.",
-    "Gas engines burn a canister in a minute and a half, up from 20 seconds, and the research costs 15, down from 25. A new hint suggests one when a bench is short of power and a Vent cap is bottling methane."
+    "Fixed a silent jam: a spare gas canister that reached a bench at the end of a belt, with the Great Forge already holding 12, stopped the whole line. The bench now hands it on and the Forge burns it off, as it already did for a belt.",
+    "An oxygen pump that has to wait now says why (fires are using the oxygen) and where it works best (right beside a Galvanic still). The stage 5 hint says the same.",
+    "The stage 8 hint warns that the tunnel near the Methane vent holds no oxygen: about 45 seconds of breath, so place the cap, walk back west, and return when it is full.",
+    "Setting a Splitter filter now also says that whatever the top line feeds gets only the filtered item."
   ]
 }

@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.17.1 · 26 Dec 2026
+
+- Fixed a silent jam: a spare gas canister that reached a bench at the end of a belt, with the Great Forge already holding 12, stopped the whole line. The bench now hands it on and the Forge burns it off, as it already did for a belt.
+- An oxygen pump that has to wait now says why (fires are using the oxygen) and where it works best (right beside a Galvanic still). The stage 5 hint says the same.
+- The stage 8 hint warns that the tunnel near the Methane vent holds no oxygen: about 45 seconds of breath, so place the cap, walk back west, and return when it is full.
+- Setting a Splitter filter now also says that whatever the top line feeds gets only the filtered item.
+
 ## v0.17.0 · 26 Dec 2026
 
 - The Galvanic still works twice as fast: a hydrogen canister about every 17 seconds, so the wait in stage 5 and for Storm cells is about half as long. It drinks water twice as fast too.

@@ -206,6 +206,8 @@ button.ver:hover{color:var(--text)}
     <div class="row"><span>Research</span><kbd>T</kbd></div>
     <div class="row"><span>Gas / heat view</span><kbd>G</kbd></div>
     <div class="row"><span>Drop off catwalk</span><kbd>S</kbd></div>
+    <div class="row"><span>Map</span><kbd>V</kbd></div>
+    <div class="row"><span>Blueprint: copy · stamp</span><kbd>B B · Right mouse</kbd></div>
     <div class="row"><span>Report a bug or idea</span><button class="ghost" id="fbHelp">Feedback</button></div>
   </div>
 </div>
@@ -293,6 +295,11 @@ button.ver:hover{color:var(--text)}
   </div>
 </div>
 
+<div id="map" hidden style="position:fixed;inset:0;z-index:25;background:rgba(6,7,10,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">
+  <div class="eyebrow">Map · what you have seen · V or Esc closes</div>
+  <canvas id="mapCv" width="512" height="256" style="width:min(94vw,170vh);image-rendering:pixelated;border:1px solid var(--line);border-radius:4px"></canvas>
+  <div class="small">White: you · amber: the Great Forge · yellow: machines · grey: belts, pipes and rails · blue: pylons and water</div>
+</div>
 <div id="touchnote" class="card" hidden>
   <h2>Keyboard and mouse needed</h2>
   <p class="small">Lodeforge is played with a keyboard and mouse. Open this page on a computer to play.</p>
@@ -305,7 +312,7 @@ button.ver:hover{color:var(--text)}
 // ---------- world constants ----------
 const WW = 512, WH = 256;
 const AIR=0,DIRT=1,GRASS=2,STONE=3,COAL=4,COPPER=5,IRON=6,BEDROCK=7,LOG=8,LEAF=9,PLANK=10,BRICK=11,TORCH=12,
-  VENTC=13,VENTM=14,VENTO=15,STORM=16,AQUIFER=17,SALT=18,DOOR=19,DOORO=20,CATWALK=21,AIRLOCK=22,AIRLOCKO=23,ICE=24,LODE=25;
+  VENTC=13,VENTM=14,VENTO=15,STORM=16,AQUIFER=17,SALT=18,DOOR=19,DOORO=20,CATWALK=21,AIRLOCK=22,AIRLOCKO=23,ICE=24,LODE=25,MAGMA=26,EMBER=27;
 const TP = [
   {n:'Air',solid:false,hard:0,drop:null},
   {n:'Dirt',solid:true,hard:.3,drop:'dirt'},
@@ -333,6 +340,8 @@ const TP = [
   {n:'Rune airlock (open)',solid:false,hard:Infinity,drop:null},
   {n:'Ice',solid:true,hard:.45,drop:null},
   {n:'Lodestone vein',solid:true,hard:Infinity,drop:'lode_ore',ore:true}, // too hard for a pick or a blast: only a drill bites it
+  {n:'Magma rock',solid:true,hard:Infinity,drop:null}, // the floor of the Emberdeep: it heats the air above it
+  {n:'Emberite vein',solid:true,hard:Infinity,drop:'ember_ore',ore:true}, // drill only, like Lodestone
 ];
 // SOL: blocks gas and water. A closed door blocks gas but lets the dwarf walk through (it opens).
 const SOL = new Uint8Array(32); TP.forEach((t,i)=>SOL[i]=t.solid?1:0); SOL[DOOR]=1; SOL[AIRLOCK]=1;
@@ -355,6 +364,8 @@ const IT = {
   gasgen:{n:'Gas engine',ent:'gasgen'}, sensor:{n:'Echo sensor',ent:'sensor'}, planter:{n:'Glowmoss planter',ent:'planter'}, monitor:{n:'Gas monitor',ent:'monitor'}, airlock:{n:'Rune airlock',ent:'airlock'},
   frame:{n:'Tempered frame'}, stormcell:{n:'Storm cell'}, frostcoil:{n:'Frost coil'}, heart:{n:'Lodestone heart'}, lode_ore:{n:'Lodestone ore'}, lode_ingot:{n:'Lodestone ingot'},
   can_o2:{n:'Oxygen canister'}, can_co2:{n:'CO₂ canister'}, can_gas:{n:'Methane canister'}, can_h2:{n:'Hydrogen canister'}, can_n2:{n:'Nitrogen canister'},
+  ember_ore:{n:'Emberite ore'}, ember_ingot:{n:'Emberite ingot'}, emberplate:{n:'Ember plate'}, thermocell:{n:'Thermocell'}, deepcore:{n:'Deep core'}, crown:{n:'Forge crown'},
+  chiller:{n:'Frost fan',ent:'chiller'}, pipe:{n:'Pipe',ent:'pipe'}, rail:{n:'Rail',ent:'rail'}, railstop:{n:'Cart stop',ent:'railstop'}, cart:{n:'Mine cart'},
 };
 // what each item is for, shown in hotbar, pack and crafting tooltips
 const DESC = {
@@ -404,6 +415,17 @@ const DESC = {
   can_o2:'Bottled oxygen. Release it with an Air vent.', can_co2:'Bottled CO₂. Release it with an Air vent, beside planters for instance.',
   can_gas:'Bottled methane. Fuel for a Gas engine, or release it with an Air vent.', can_h2:'Bottled hydrogen. Fuel for a Gas engine, or release it with an Air vent.',
   can_n2:'Bottled nitrogen. Release it with an Air vent.',
+  ember_ore:'Ore from the Emberite vein in the floor of the Emberdeep, about 38 blocks under the hall. Only a drill bites the vein. A Smelter turns it into ingots.',
+  ember_ingot:'Smelted Emberite. The deep works after the Heart are made from it.',
+  emberplate:'Ember plate: Emberite quenched in CO₂ on a Clockwork bench.',
+  thermocell:'Fire and frost bound together: Emberite, a Frost coil and methane on a Clockwork bench.',
+  deepcore:'A Deep core sets only in heat: its bench must stand in air of 60 °C or more, as in the Emberdeep.',
+  crown:'The Forge crown, the last of the deep works. Its bench needs a full 150 kW.',
+  chiller:'Frost fan (40 kW): cools the open air within 4 tiles down to 20 °C, so you can work in the Emberdeep. Needs a pylon.',
+  pipe:'Carries water casks and gas canisters with no belt. Lay a run of joined pipes; point a pump, Vent cap or drill at any pipe of the run, and every machine standing against the run is fed in turn. A run passes through a powered Rune airlock.',
+  rail:'Track for a Mine cart. Lay it along a floor; it may step up or down one block at a time.',
+  railstop:'A rail where carts wait. Q switches it: load (takes what the chests and machines beside it hold) or unload (hands the load to whatever stands beside it).',
+  cart:'Runs back and forth along Rails and carries 40 items, far faster than a belt. Place it on a rail. E on the rail under it takes its load; picking up that rail picks up the cart.',
 };
 function itemTip(id,extra){
   const it=IT[id]; if(!it) return '';
@@ -425,9 +447,9 @@ function techTip(id){
     +(done?'':`<div class="s">Still needs</div><div class="m">${packs}, fed to a powered Scriptorium. About ${left*4} seconds with one Scriptorium.</div>`)
     +(leads.length?`<div class="s">Leads to</div><div class="m">${leads.join(', ')}</div>`:'');
 }
-const NODIR = new Set(['charge','chest','pole','generator','motecoil','lab','lamp','candle','still','airvent','gasgen','sensor','planter','monitor','airlock']);
+const NODIR = new Set(['charge','chest','pole','generator','motecoil','lab','lamp','candle','still','airvent','gasgen','sensor','planter','monitor','airlock','chiller','pipe','rail','railstop']);
 const PRODUCER = {generator:100, gasgen:110, motecoil:20};
-const CONSUMER = {assembler:30, lab:40, edrill:25, lamp:2, pump:20, still:40, monitor:5, airlock:3};
+const CONSUMER = {assembler:30, lab:40, edrill:25, lamp:2, pump:20, still:40, monitor:5, airlock:3, chiller:40};
 const POLE_LINK = 7, POLE_AREA = 3, RES_T = 4;
 // gases: o oxygen, c carbon dioxide, m methane, h hydrogen. 1.0 kg per tile is normal air.
 const GASES = ['o','n','c','m','h','s'];
@@ -454,7 +476,7 @@ const TECHS = [
 const TECH = Object.fromEntries(TECHS.map(t=>[t.id,t]));
 const lockLabel = l => TECH[l] ? 'Research: '+TECH[l].n : 'Unlocked by the Great Forge';
 const ITEM_ORDER = Object.keys(IT);
-const SMELT = {iron_ore:'iron_plate', copper_ore:'copper_plate', stone:'brick', lode_ore:'lode_ingot'};
+const SMELT = {iron_ore:'iron_plate', copper_ore:'copper_plate', stone:'brick', lode_ore:'lode_ingot', ember_ore:'ember_ingot'};
 const HAND = [
   {out:'gear',n:1,in:{iron_plate:2}},
   {out:'circuit',n:1,in:{iron_plate:1,copper_plate:2}},
@@ -487,6 +509,11 @@ const HAND = [
   {out:'edrill',n:1,in:{iron_plate:6,gear:4,circuit:3},lock:'edrill'},
   {out:'lamp',n:2,in:{iron_plate:1,circuit:1},lock:'lamps'},
   {out:'gasgen',n:1,in:{iron_plate:8,gear:4,circuit:4},lock:'gaspower'},
+  {out:'pipe',n:6,in:{iron_plate:1,copper_plate:1}},
+  {out:'rail',n:8,in:{iron_plate:2,wood:1}},
+  {out:'railstop',n:1,in:{iron_plate:2,circuit:1}},
+  {out:'cart',n:1,in:{iron_plate:6,gear:4}},
+  {out:'chiller',n:1,in:{frostcoil:1,iron_plate:4,circuit:2},lock:'frostcoil'},
 ];
 const ASM = [
   {out:'gear',n:1,in:{iron_plate:2},t:1.4},
@@ -499,7 +526,29 @@ const ASM = [
   {out:'stormcell',n:1,in:{circuit:2,copper_plate:2,can_h2:1},t:5,lock:'stormcell',room:'still'},
   {out:'frostcoil',n:1,in:{copper_plate:3,water:2,can_n2:1,lode_ingot:1},t:5,lock:'frostcoil'},
   {out:'heart',n:1,in:{cell:2,frame:2,stormcell:2,frostcoil:1,lode_ingot:4},t:8,lock:'heart',kw:120,room:'forge'}, // kw: this recipe's own draw, and it will not run on less
+  // the deep works, asked for after the Heart: each is unlocked by the order before it
+  {out:'emberplate',n:1,in:{ember_ingot:2,iron_plate:2,can_co2:1},t:5,lock:'ember'},
+  {out:'thermocell',n:1,in:{ember_ingot:2,frostcoil:1,can_gas:1},t:6,lock:'thermo'},
+  {out:'deepcore',n:1,in:{emberplate:2,thermocell:1,cell:2},t:8,lock:'deepcore',room:'hot'},
+  {out:'crown',n:1,in:{deepcore:2,heart:1,emberplate:4},t:10,lock:'crown',kw:150},
 ];
+// After the Heart the Forge keeps asking. First five deep works, which need the Emberdeep under the hall;
+// then orders without end, each larger than the last (see orderFor).
+const DEEP = [
+  {title:'Reach the Emberdeep', need:{ember_ingot:20}, unlock:'ember', text:'Unlocks Ember plate on the Clockwork bench.',
+    msg:'The Forge tastes the deep fire. Clockwork benches can now make Ember plate from Emberite ingots, iron and CO₂ (Q picks the recipe).'},
+  {title:'Quench ember plate', need:{emberplate:16}, unlock:'thermo', text:'Unlocks Thermocells on the Clockwork bench.',
+    msg:'Ember plate lines the Forge. Clockwork benches can now make Thermocells from Emberite, a Frost coil and methane.'},
+  {title:'Bind fire and frost', need:{thermocell:10}, unlock:'deepcore', text:'Unlocks Deep cores on the Clockwork bench.',
+    msg:'Fire and frost are bound. Clockwork benches can now make Deep cores, but only in heat: the bench must stand in air of 60 °C or more.'},
+  {title:'Set the deep cores', need:{deepcore:6}, unlock:'crown', text:'Unlocks the Forge crown on the Clockwork bench.',
+    msg:'The deep cores burn steady. One deep work is left: Clockwork benches can now build the Forge crown (150 kW).'},
+  {title:'Crown the Forge', need:{crown:2}, unlock:null, text:'After this the Forge sends orders without end.',
+    msg:'The Great Forge is crowned. From here it sends orders without end, each larger than the last.'},
+];
+const ORDER_NAMES=['A hall of gears','Runes for the gate','Cold iron','Storm in a bottle','The long forge','Bones of the mountain','A second heart','Deep tribute'];
+const ORDER_POOL=[['gear',60],['circuit',40],['cell',12],['frame',10],['stormcell',8],['frostcoil',6],['can_o2',12],['can_h2',10],['can_gas',8],['emberplate',10],['thermocell',5],['heart',1],['deepcore',2]];
+const DEEP_Y=38, DEEP_AIR_T=75, MAGMA_T=110, HOT_BENCH=60, CHILL_R=4, CHILL_T=20, CHILL_RATE=14;
 const GOALS = [
   {title:'Kindle the Great Forge', need:{iron_plate:25,copper_plate:25}, unlock:'assembler', text:'Unlocks the Clockwork bench.'},
   {title:'Teach it motion', need:{gear:40,circuit:25}, unlock:'cell', text:'Unlocks Rune cores on the Clockwork bench.'},
@@ -630,6 +679,7 @@ function genWorld(seed){
   const core={type:'core',x:SX,y:FY-1,dir:1};
   ents.set(core.y*WW+core.x,core);
   placeLode({seed,tiles,ore,go,gc,gm,gh,gn,gs,wa,ic,ents,core});
+  placeDeep({seed,tiles,ore,go,gc,gm,gh,gn,gs,wa,ic,tk,seen,ents,core});
   return {
     v:2, seed, tiles, ore, go, gc, gm, gh, gn, gs, wa, ic, tk, seen, vents, ents, time:0, rich:2, core:{x:SX,y:FY-1},
     player:{x:SX+2.15,y:FY-1.75,vx:0,vy:0,w:.7,h:1.7,face:1,ground:false,breath:1,hp:1},
@@ -650,6 +700,33 @@ function placeLode(W){
     W.tiles[i]=air?AIR:lode?LODE:STONE; W.ore[i]=lode?40:0;
     W.go[i]=0;W.gm[i]=0;W.gh[i]=0;W.gs[i]=0;W.wa[i]=0;W.ic[i]=0;W.gc[i]=air?1:0;W.gn[i]=air?.15:0;
   }
+}
+// The Emberdeep: a long hot cavern DEEP_Y blocks under the hall floor, floored with magma rock and Emberite vein.
+// Its air is dead and scalding. Built into new worlds, and added to older saves that have none.
+function placeDeep(W){
+  const cx=W.core.x, fy=W.core.y+1, I=(x,y)=>y*WW+x, sd=W.seed|0;
+  for(let y=fy+DEEP_Y-2;y<=fy+DEEP_Y+10;y++)for(let x=cx-72;x<=cx+72;x++){
+    if(x<3||x>=WW-3||y>=WH-3) continue;
+    const i=I(x,y); if(W.ents.has(i)||W.tiles[i]===BEDROCK||TP[W.tiles[i]].vent) continue;
+    const top=fy+DEEP_Y+Math.floor(fbm(x/9,3,sd+501,2)*3), floor=fy+DEEP_Y+7, inside=x>=cx-70&&x<=cx+70;
+    const air=inside&&y>=top&&y<floor, m=fbm(x/6,7,sd+502,2), em=fbm(x/5,9,sd+503,2);
+    let t=STONE, ore=0;
+    if(air) t=AIR;
+    else if(inside&&y===floor){ if(m>.56) t=MAGMA; else if(em>.5){t=EMBER;ore=40;} }
+    else if(inside&&y===floor+1&&m>.56) t=MAGMA;
+    W.tiles[i]=t; W.ore[i]=ore;
+    W.go[i]=0;W.gm[i]=0;W.gh[i]=0;W.gs[i]=0;W.wa[i]=0;W.ic[i]=0;W.gc[i]=0;W.gn[i]=0;
+    if(air){const f=293/(DEEP_AIR_T+273);W.go[i]=.06*f;W.gc[i]=.3*f;W.gn[i]=.66*f;}
+    if(W.tk) W.tk[i]=air?DEEP_AIR_T:rockT(y);
+    if(W.seen) W.seen[i]=0;
+  }
+}
+// magma rock keeps the air directly above it hot
+let magmaIdx=null, magmaFor=null, magmaT=0;
+function tickMagma(dt){
+  magmaT-=dt; if(magmaT>0) return; magmaT=.5;
+  if(magmaFor!==S.tiles){magmaFor=S.tiles;magmaIdx=[];for(let i=0;i<S.tiles.length;i++)if(S.tiles[i]===MAGMA)magmaIdx.push(i);}
+  for(const i of magmaIdx){const j=i-WW; if(!SOL[S.tiles[j]]&&S.tk[j]<MAGMA_T) S.tk[j]+=Math.min(6,(MAGMA_T-S.tk[j])*.25);}
 }
 function kind2tile(k){return k==='c'?VENTC:k==='m'?VENTM:VENTO;}
 
@@ -703,7 +780,7 @@ function waterStep(tl,wa,flip,tk,ic){
 const T0=293, CAPW=.3, T_HOT=60;
 // Rock temperature with depth: permafrost near the top of the world (about -14 °C at the very top, 0 °C at
 // depth 25), mild by depth 50, then slowly warmer toward the bottom (about 22 °C in the Forge Hall, 35 °C deep down).
-const rockT=y=>y<50?-15+y*.6:15+(y-50)*.1;
+const rockT=y=>y<50?-15+y*.6:(y>=118+36&&y<=118+48)?85:15+(y-50)*.1; // the band of the Emberdeep is hot rock
 function rockField(){const f=new Float32Array(WW*WH);for(let y=0;y<WH;y++)f.fill(rockT(y),y*WW,(y+1)*WW);return f;}
 // ---------- water and steam ----------
 // Water shares its tile's temperature and soaks up far more heat than gas (CW per unit of water).
@@ -1203,6 +1280,7 @@ function accept(e,item){
       if(INLINE) e.sideN=0; else if(S.time-(e.lineBlk||-9)<.6){ if((e.sideN||0)>=1) return false; e.sideN=(e.sideN||0)+1; }
       its.push({item,p:0}); return true;
     }
+    case 'pipe': return pipeDeliver(e,item);
     case 'drill': if(item==='coal'&&e.fuel+DRILL_PER<=DRILL_TANK){e.fuel+=DRILL_PER;return true;} return false;
     case 'generator':
       if(item==='coal'&&e.fuel<GEN_TANK){e.fuel+=10;return true;}
@@ -1241,6 +1319,7 @@ function accept(e,item){
         return true;}
       const g=GOALS[S.goal], need=g&&g.need[item];
       if(need&&(S.delivered[item]||0)<need){S.delivered[item]=(S.delivered[item]||0)+1;coreFlash=1;checkGoal();return true;}
+      { const od=S.won&&S.order; if(od&&od.need[item]&&(od.got[item]||0)<od.need[item]){od.got[item]=(od.got[item]||0)+1;coreFlash=1;hudDirty=true;checkOrder();return true;} }
       // Anything the Forge does not need right now is kept inside it rather than refused, so a belt never jams
       // behind surplus. E on the Forge takes the store back; a new stage uses whatever of it that stage needs.
       if(CAN_GAS[item]&&(S.store[item]||0)>=FORGE_CANS) return false; // it keeps a dozen spare canisters of a kind and no more, so a pump left pointing at it stops
@@ -1258,6 +1337,178 @@ function accept(e,item){
 // A powered Rune airlock hands items straight through: a belt or machine pushing into it feeds whatever stands on its far side,
 // so a line can run into and out of a sealed room without letting any air through.
 function throughLock(lock,dir){return lock.on?entAt(lock.x+dir,lock.y):null;}
+// ----- pipes -----
+// A run of joined Pipes carries water casks and gas canisters with no belt: whatever a pump, Vent cap, drill or
+// belt pushes into any pipe goes at once to a machine standing against any pipe of that run, each in turn.
+// A run passes through a powered Rune airlock, so it can enter a sealed room without a leak.
+const FLUID=id=>id==='water'||!!CAN_GAS[id];
+const PIPE_TAKERS=new Set(['assembler','generator','gasgen','still','planter','airvent','chest','core']);
+const N4=[[1,0],[-1,0],[0,1],[0,-1]];
+function pipeNet(p){
+  const out=[p], seen=new Set([p.y*WW+p.x]);
+  for(let q=0;q<out.length&&out.length<600;q++){const a=out[q];
+    for(const [dx,dy] of N4){let n=entAt(a.x+dx,a.y+dy); if(n&&n.type==='airlock'&&n.on) n=entAt(a.x+2*dx,a.y+2*dy);
+      if(n&&n.type==='pipe'&&!seen.has(n.y*WW+n.x)){seen.add(n.y*WW+n.x);out.push(n);}}}
+  return out;
+}
+function pipeTakers(net){const t=[];for(const a of net)for(const [dx,dy] of N4){const n=entAt(a.x+dx,a.y+dy);if(n&&PIPE_TAKERS.has(n.type)&&!t.includes(n))t.push(n);}
+  return t.sort((a,b)=>(a.type==='core')-(b.type==='core'));} // the Great Forge last: it keeps whatever nothing else wants
+function pipeDeliver(p,item){
+  if(!FLUID(item)) return false;
+  const net=pipeNet(p), takers=pipeTakers(net); if(!takers.length) return false;
+  const root=net.reduce((m,a)=>a.y*WW+a.x<m.y*WW+m.x?a:m,p), nc=takers.filter(t=>t.type!=='core').length; root.rr=(root.rr||0)+1;
+  for(let k=0;k<nc;k++){const t=takers[(root.rr+k)%nc]; if(accept(t,item)){for(const a of net)a.flow=S.time;return true;}}
+  for(let k=nc;k<takers.length;k++) if(accept(takers[k],item)){for(const a of net)a.flow=S.time;return true;}
+  return false;
+}
+// ----- rails and mine carts -----
+// A Mine cart runs back and forth along Rails (which may step up or down one block at a time) and holds CART_CAP items.
+// At a Cart stop set to load it takes what the machines and chests beside the stop hold; at one set to unload it
+// hands its load to whatever stands beside the stop. It turns round at the end of the line.
+const CART_CAP=40, CART_V=7, CART_WAIT=2.5, CART_RATE=24;
+const isRail=e=>!!e&&(e.type==='rail'||e.type==='railstop');
+function carts(){return S.carts||(S.carts=[]);}
+function cartAt(x,y){return carts().find(c=>(c.x===x&&c.y===y)||(c.nx===x&&c.ny===y&&c.p>.5))||null;}
+function cartLoad(c){let n=0;for(const k in c.inv)n+=c.inv[k];return n;}
+function nextRail(c,dir){const x=c.x+dir;for(const y of [c.y,c.y-1,c.y+1]) if(isRail(entAt(x,y))) return [x,y]; return null;}
+function placeCart(tx,ty){
+  if(!inReach(tx,ty)||!isRail(entAt(tx,ty))){toast('A Mine cart goes on a Rail: lay Rails first, then place the cart on one.');return false;}
+  if(cartAt(tx,ty)) return false;
+  carts().push({x:tx,y:ty,dir:S.rot>0?1:-1,p:0,nx:null,ny:null,wait:0,inv:{}}); takeInv('cart',1); sfx('place');
+  if(!S.cartTold){S.cartTold=true;toast('The cart runs to the end of the rails and back. Put a Cart stop where it should load and another where it should unload: Q on a stop switches it. E on the rail under a cart takes its load.',true);}
+  return true;
+}
+function cartStop(c,stop,dt){
+  c.acc=(c.acc||0)+CART_RATE*dt; let moves=Math.floor(c.acc); c.acc-=moves;
+  const near=[]; for(const [dx,dy] of [[0,-1],[1,0],[-1,0],[0,1]]){const n=entAt(stop.x+dx,stop.y+dy); if(n&&!isRail(n)&&n.type!=='pole') near.push(n);}
+  if(stop.mode==='unload'){
+    for(const k of Object.keys(c.inv)){ while(moves>0&&c.inv[k]>0){ const t=near.find(n=>accept(n,k)); if(!t) break; c.inv[k]--; moves--; } if(!c.inv[k]) delete c.inv[k]; }
+    stop.st=cartLoad(c)?'Unloading':'Cart empty';
+  } else {
+    let room=CART_CAP-cartLoad(c);
+    for(const n of near){ if(moves<=0||room<=0) break;
+      if(n.type==='chest'){ for(const k of Object.keys(n.inv)){ while(moves>0&&room>0&&n.inv[k]>0){n.inv[k]--;c.inv[k]=(c.inv[k]||0)+1;moves--;room--;} if(!n.inv[k]) delete n.inv[k]; } }
+      else if(n.outN>0&&n.out&&n.type!=='core'){ while(moves>0&&room>0&&n.outN>0){n.outN--;c.inv[n.out]=(c.inv[n.out]||0)+1;moves--;room--;} }
+    }
+    stop.st=room<=0?'Cart full':'Loading';
+  }
+}
+function tickCarts(dt){
+  for(const c of carts()){
+    const here=entAt(c.x,c.y);
+    if(!isRail(here)) continue; // its rail was taken away: removeEnt hands the cart back
+    if(c.wait>0){ c.wait-=dt; if(here.type==='railstop') cartStop(c,here,dt); continue; }
+    if(c.nx===null){ let n=nextRail(c,c.dir); if(!n){c.dir=-c.dir;n=nextRail(c,c.dir);} if(!n) continue;
+      if(carts().some(o=>o!==c&&((o.x===n[0]&&o.y===n[1])||(o.nx===n[0]&&o.ny===n[1])))) {c.dir=-c.dir; continue;} // another cart ahead: turn back
+      c.nx=n[0]; c.ny=n[1]; c.p=0; }
+    c.p+=CART_V*dt;
+    if(c.p>=1){ c.x=c.nx; c.y=c.ny; c.nx=c.ny=null; c.p=0; const e=entAt(c.x,c.y); if(e&&e.type==='railstop'){c.wait=CART_WAIT;c.acc=0;} }
+  }
+}
+// ----- Gnawers -----
+// Cave beetles that come out of the dark once the Forge is awake (stage 4 on). One heads for the nearest belt, lift,
+// splitter, pipe or rail that no light reaches and chews it loose after BUG_GNAW seconds (it goes back into the pack).
+// They will not step into light: a Torch, Mote lamp, Air candle or the Forge within BUG_LIGHT blocks. A blow kills one.
+const BUG_EVERY=90, BUG_GNAW=10, BUG_V=2.4, BUG_LIGHT=7;
+const BUG_FOOD=new Set(['belt','lift','splitter','pipe','rail']);
+let bugs=[], bugT=60, bugsFor=null, lights=[], lightsT=0, bugSay=-999;
+function refreshLights(){lights=[[S.core.x,S.core.y]];const tl=S.tiles;for(let i=0;i<tl.length;i++)if(tl[i]===TORCH)lights.push([i%WW,(i/WW)|0]);
+  for(const e of S.ents.values())if((e.type==='lamp'&&e.on)||e.type==='candle')lights.push([e.x,e.y]);}
+const litAt=(x,y)=>lights.some(l=>(l[0]-x)*(l[0]-x)+(l[1]-y)*(l[1]-y)<=BUG_LIGHT*BUG_LIGHT);
+const bugSolid=(x,y)=>x<1||y<1||x>=WW-1||y>=WH-1||!!SOL[S.tiles[y*WW+x]];
+function spawnBug(){
+  const cx=S.core.x, cy=S.core.y, p=S.player;
+  for(let k=0;k<40;k++){ const x=cx-95+Math.floor(Math.random()*190); if(Math.abs(x-cx)<10||Math.abs(x-p.x)<16) continue;
+    for(let y=cy-8;y<=cy+4;y++) if(!bugSolid(x,y)&&bugSolid(x,y+1)&&!litAt(x,y)&&S.wa[y*WW+x]<.3){ bugs.push({x:x+.5,y:y+1,dir:Math.random()<.5?-1:1,t:0,tg:null,look:0,life:240,fed:false,fall:0}); return true; } }
+  return false;
+}
+function tickBugs(dt){
+  if(bugsFor!==S.tiles){bugsFor=S.tiles;bugs=[];bugT=60;lightsT=0;}
+  if(S.goal<3) return;
+  lightsT-=dt; if(lightsT<=0){lightsT=2;refreshLights();}
+  bugT-=dt;
+  if(bugT<=0){ bugT=(S.won?BUG_EVERY:150)*(.7+Math.random()*.6); // rarer before the Heart
+    if(bugs.length<(S.won?3:1)&&[...S.ents.values()].some(e=>BUG_FOOD.has(e.type)&&!litAt(e.x,e.y))&&spawnBug()&&!S.bugTold){S.bugTold=true;
+      toast('Something scuttles in the dark. Gnawers chew belts, lifts, pipes and rails loose wherever no light reaches. A Torch or Mote lamp within '+BUG_LIGHT+' blocks keeps them off a line, and a blow (left mouse) kills one.',true);} }
+  for(let k=bugs.length-1;k>=0;k--){ const b=bugs[k]; b.life-=dt;
+    const tx=Math.floor(b.x), ty=Math.floor(b.y-.01);
+    if(b.life<=0||bugSolid(tx,ty)){bugs.splice(k,1);continue;}
+    if(!bugSolid(tx,ty+1)){ b.fall+=9*dt; if(b.fall>=1){b.y+=1;b.fall=0;} continue; } b.fall=0;
+    if(litAt(tx,ty)) b.life=Math.min(b.life,6); // caught in the light: it scuttles off and is gone
+    b.look-=dt;
+    if(b.look<=0){ b.look=1; b.tg=null;
+      if(!b.fed){ let best=46; for(const e of S.ents.values()) if(BUG_FOOD.has(e.type)&&Math.abs(e.y-ty)<=3&&!litAt(e.x,e.y)){const d=Math.abs(e.x-tx)+Math.abs(e.y-ty)*3; if(d<best){best=d;b.tg=e;}} }
+      if(b.tg) b.dir=b.tg.x+.5>b.x?1:-1; else if(Math.random()<.25) b.dir=-b.dir; }
+    if(b.tg&&Math.abs(b.tg.x+.5-b.x)<.7&&Math.abs(b.tg.y-ty)<=1){
+      if(S.ents.get(b.tg.y*WW+b.tg.x)!==b.tg||litAt(b.tg.x,b.tg.y)){b.tg=null;b.t=0;continue;}
+      b.t+=dt; b.chew=true;
+      if(b.t>1&&S.time-bugSay>45){bugSay=S.time;const dx=b.tg.x-S.core.x;toast('A Gnawer is chewing a '+IT[b.tg.type].n+' '+Math.abs(dx)+' blocks '+(dx<0?'west':'east')+' of the Forge. Strike it (left mouse), or light that stretch with a Torch.',true);}
+      if(b.t>=BUG_GNAW){ const e=b.tg, nm=IT[e.type].n; removeEnt(e); toast('A Gnawer chewed a '+nm+' loose: it is back in your pack. Light keeps them away.',true); b.fed=true;b.tg=null;b.t=0;b.life=Math.min(b.life,8); }
+      continue; }
+    b.chew=false; b.t=0;
+    const nx=b.x+b.dir*BUG_V*dt, ntx=Math.floor(nx+b.dir*.35);
+    if(ntx!==tx){
+      if(litAt(ntx,ty)&&!litAt(tx,ty)){b.dir=-b.dir;b.tg=null;b.look=3;continue;}
+      if(bugSolid(ntx,ty)){ if(!bugSolid(ntx,ty-1)&&!bugSolid(tx,ty-1)){b.y-=1;b.x=ntx+.5-b.dir*.35;} else {b.dir=-b.dir;b.look=2;} continue; }
+    }
+    b.x=nx;
+  }
+}
+function strikeBug(){
+  if(!bugs.length) return false;
+  const wx=(mouse.sx+camX)/T, wy=(mouse.sy+camY)/T, b=bugs.find(b=>Math.abs(b.x-wx)<.7&&wy>b.y-1&&wy<b.y+.25);
+  if(!b||!inReach(Math.floor(b.x),Math.floor(b.y-.01))) return false;
+  bugs.splice(bugs.indexOf(b),1); sfx('dig'); burst(Math.floor(b.x),Math.floor(b.y-.01),COAL); addInv('brightsalt',1);
+  toast('Gnawer struck down. +1 brightsalt from its shell.'); return true;
+}
+// ----- blueprints -----
+// B on one corner, B on the opposite corner: the machines between are copied. Right mouse then stamps the copy
+// where you point, using machines from the pack. Esc drops it.
+let bpA=null, bp=null;
+const BP_KEEP=['r','f','mode','flt'];
+function bpKey(tx,ty){
+  if(bp){bp=null;bpA=null;toast('Blueprint dropped.');return;}
+  if(!bpA){bpA={x:tx,y:ty};toast('Blueprint: now point at the opposite corner of the machines to copy and press B again. Esc cancels.');return;}
+  const x0=Math.min(bpA.x,tx),x1=Math.max(bpA.x,tx),y0=Math.min(bpA.y,ty),y1=Math.max(bpA.y,ty); bpA=null;
+  if(x1-x0>23||y1-y0>11){toast('That is too large for one blueprint: 24 by 12 blocks at most.');return;}
+  const list=[]; for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const e=entAt(x,y); if(e&&e.type!=='core'&&S.seen[y*WW+x]){const c={dx:x-x0,dy:y-y0,type:e.type,dir:e.dir};for(const k of BP_KEEP)if(e[k]!==undefined&&e[k]!==null)c[k]=e[k];list.push(c);}}
+  if(!list.length){toast('No machines between those corners.');return;}
+  bp={w:x1-x0+1,h:y1-y0+1,ents:list}; sfx('pick');
+  toast('Copied '+list.length+' machine'+(list.length>1?'s':'')+'. Right mouse stamps the copy with its top-left corner where you point, using machines from your pack. B or Esc drops it.',true);
+}
+function stampBP(tx,ty){
+  if(!inReach(tx,ty)){toast('Too far away: stamp a blueprint within reach of its top-left corner.');return;}
+  let done=0; const miss={}; let blocked=0;
+  for(const c of bp.ents){ const x=tx+c.dx, y=ty+c.dy, i=y*WW+x;
+    if(x<2||y<2||x>=WW-2||y>=WH-2||S.tiles[i]!==AIR||S.ents.has(i)||(c.type==='airlock'&&playerOverlaps(x,y))){blocked++;continue;}
+    if(!have(c.type)){miss[c.type]=(miss[c.type]||0)+1;continue;}
+    const e=makeEnt(c.type,x,y,c.dir); for(const k of BP_KEEP) if(c[k]!==undefined) e[k]=c[k];
+    if(e.type==='assembler'&&!(ASM[e.r]&&(!ASM[e.r].lock||has(ASM[e.r].lock)))) e.r=0;
+    S.ents.set(i,e); if(c.type==='airlock'){displaceGas(x,y);S.tiles[i]=AIRLOCK;} takeInv(c.type,1); done++; }
+  netDirty=true; if(done) sfx('place');
+  const m=Object.entries(miss).map(([k,n])=>n+' '+IT[k].n).join(', ');
+  toast('Stamped '+done+' of '+bp.ents.length+(m?'. Not in your pack: '+m:'')+(blocked?'. '+blocked+' spot'+(blocked>1?'s were':' was')+' not free':'')+'.');
+}
+// ----- map -----
+let mapOpen=false, mapTimer=0; const MAP_RGB={};
+function drawMap(){
+  if(!MAP_RGB[3]) for(const k in TILE_RGB){const h=TILE_RGB[k];MAP_RGB[k]=[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+  // the map shows only the part of the world you have seen, as large as it fits
+  let x0=WW,x1=0,y0=WH,y1=0; for(let i=0;i<WW*WH;i++) if(S.seen[i]){const x=i%WW,y=(i/WW)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  if(x1<x0){x0=S.core.x-40;x1=S.core.x+40;y0=S.core.y-20;y1=S.core.y+20;}
+  x0=Math.max(0,x0-4);x1=Math.min(WW-1,x1+4);y0=Math.max(0,y0-4);y1=Math.min(WH-1,y1+4);
+  while(x1-x0<79){if(x0>0)x0--;if(x1<WW-1)x1++;} while(y1-y0<39){if(y0>0)y0--;if(y1<WH-1)y1++;}
+  const bw=x1-x0+1, bh=y1-y0+1, c=$('mapCv'); if(c.width!==bw||c.height!==bh){c.width=bw;c.height=bh;c.style.width='min(94vw,'+(76*bw/bh).toFixed(1)+'vh)';}
+  const mg=c.getContext('2d'), img=mg.createImageData(bw,bh), d=img.data;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){ const i=y*WW+x, o=((y-y0)*bw+x-x0)*4; let r=9,gg=10,b=13;
+    if(S.seen[i]){const t=S.tiles[i], m=MAP_RGB[t]; if(SOL[t]){const q=m||[86,90,98];r=q[0]*.7;gg=q[1]*.7;b=q[2]*.7;} else if(S.wa[i]>.5){r=50;gg=110;b=190;} else if(m){r=m[0];gg=m[1];b=m[2];} else {r=30;gg=32;b=40;}}
+    d[o]=r;d[o+1]=gg;d[o+2]=b;d[o+3]=255; }
+  for(const e of S.ents.values()){ if(!S.seen[e.y*WW+e.x]||e.x<x0||e.x>x1||e.y<y0||e.y>y1) continue; const o=((e.y-y0)*bw+e.x-x0)*4, q=e.type==='core'?[255,170,50]:(e.type==='belt'||e.type==='lift'||e.type==='pipe'||isRail(e))?[150,156,170]:e.type==='pole'?[120,170,255]:[245,225,120]; d[o]=q[0];d[o+1]=q[1];d[o+2]=q[2]; }
+  mg.putImageData(img,0,0);
+  const p=S.player; mg.fillStyle=(Date.now()>>8)&1?'#fff':'#ff5a3a'; mg.fillRect(Math.floor(p.x)-x0,Math.floor(p.y)-y0,1,2);
+  mg.fillStyle='#ffb040'; mg.fillRect(S.core.x-x0,S.core.y-y0,1,1);
+}
+function setMap(open){ mapOpen=open; $('map').hidden=!open; clearInterval(mapTimer); if(open){setPack(false);setResearch(false);drawMap();mapTimer=setInterval(()=>{if(S&&mapOpen)drawMap();},400);} }
 // ore left under a drill: its own block and the same vein straight below it, which the drill works through in turn
 function veinLeft(x,y){const t=tileAt(x,y);let n=0;for(let k=0;k<8&&tileAt(x,y+k)===t;k++)n+=S.ore[(y+k)*WW+x];return n*(S.rich||1);}
 let INLINE=false; // true only while a belt hands an item to the belt straight ahead of it
@@ -1274,6 +1525,7 @@ function canEver(t,item){
     case 'airvent': return !!CAN_GAS[item]||item==='water';
     case 'lab': return item==='survey'||item==='schematic';
     case 'airlock': return true;
+    case 'pipe': return FLUID(item);
   }
   return false;
 }
@@ -1436,7 +1688,7 @@ function tickEnt(e,dt){
           if(!told[miss]&&smelters(miss)<2&&!(miss==='iron_plate'&&cuShort(e))){told[miss]=true;toast('A Clockwork bench keeps waiting for '+IT[miss].n.toLowerCase()+'. One drill and Smelter make only one plate every two seconds: add a second drill and Smelter on the vein and bring its plates onto the same belt.',true);}}}
       else if(miss) e.starve=Math.max(0,(e.starve||0)-dt*.5);
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase()+(S.store[miss]>0?': the Great Forge is keeping '+S.store[miss]+' (E on the Forge takes them)':'');e.t=0;break;}
-      if(r.room){const why=forgeRoom(e,r.room);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
+      if(r.room){const why=r.room==='hot'?hotWhy(e):forgeRoom(e,r.room);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
       if(r.kw){ // a recipe with its own draw waits, drawing nothing, until the network can spare all of it
         const n=netOf(e), other=n?Math.max(0,Math.round(n.lastDem-(e.drew?r.kw:0))):0, cap=n?Math.round(n.lastCap):0;
         if(n&&cap<other+r.kw){e.drew=false;e.np=true;e.t=0;
@@ -1590,6 +1842,11 @@ function tickEnt(e,dt){
       if(e.t<=0){e.t=2;sensorReveal(e);}
       break;
     }
+    case 'chiller': { // a Frost fan cools the open air within CHILL_R tiles down to CHILL_T
+      e.np=false; const rate=drawPower(e); e.on=rate>.3; if(!e.on) break;
+      let hot=0; for(let dy=-CHILL_R;dy<=CHILL_R;dy++)for(let dx=-CHILL_R;dx<=CHILL_R;dx++){const x=e.x+dx,y=e.y+dy; if(x<1||y<1||x>=WW-1||y>=WH-1||SOL[S.tiles[y*WW+x]]) continue; const i=y*WW+x; if(S.tk[i]>CHILL_T){S.tk[i]=Math.max(CHILL_T,S.tk[i]-CHILL_RATE*rate*dt);hot++;}}
+      e.st=hot?'Cooling the air within '+CHILL_R+' tiles':'The air around it is cool'; break;
+    }
     case 'lamp': {
       e.np=false; const rate=drawPower(e); e.on=rate>.3; if(e.on)e.st='Lit'; break;
     }
@@ -1628,6 +1885,38 @@ function entContents(e){
   if(e.type==='chest') for(const k in e.inv) add(k,e.inv[k]);
   return c;
 }
+// ----- orders after the Heart -----
+function orderFor(rank){
+  if(rank<DEEP.length) return DEEP[rank];
+  const k=rank-DEEP.length, sd=(S.seed|0)+k*31, need={}, n=2+(k%3===2?1:0);
+  for(let g=0;Object.keys(need).length<n&&g<40;g++){const p=ORDER_POOL[Math.floor(hash(k,g,sd)*ORDER_POOL.length)%ORDER_POOL.length]; if(!need[p[0]]) need[p[0]]=Math.round(p[1]*(1+.35*k));}
+  return {title:ORDER_NAMES[k%ORDER_NAMES.length]+(k>=ORDER_NAMES.length?' '+(Math.floor(k/ORDER_NAMES.length)+1):''), need, unlock:null, text:'Orders grow by a third each time.'};
+}
+function startOrder(){
+  const o=orderFor(S.rank||0); S.order={title:o.title,need:o.need,got:{}};
+  for(const k in o.need){let u=Math.min(S.store[k]||0,o.need[k]);
+    if(S.orderGot&&S.orderGot[k]) {S.order.got[k]=Math.min(o.need[k],S.orderGot[k]|0); u=Math.min(u,o.need[k]-S.order.got[k]);}
+    if(u>0){S.order.got[k]=(S.order.got[k]||0)+u;S.store[k]-=u;if(!S.store[k])delete S.store[k];}}
+  S.orderGot=null; hudDirty=true; checkOrder();
+}
+function checkOrder(){
+  const od=S.order; if(!od) return;
+  for(const k in od.need) if((od.got[k]||0)<od.need[k]) return;
+  const o=orderFor(S.rank||0); S.rank=(S.rank||0)+1; sfx('stage');
+  if(o.unlock) S.unlocked.add(o.unlock);
+  toast(o.msg||('Order filled: '+od.title+'. The Great Forge reaches rank '+S.rank+' and sends a larger order.'),true);
+  invDirty=true; startOrder();
+}
+function orderHint(){
+  const r=S.rank||0;
+  if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor, all along it. Dig a shaft two blocks wide (Blasting charges are quicker) and take <b>Lifts</b> and <b>Spark pylons</b> down. Its air is scalding CO₂: work in dashes of 45 seconds, or wall off a small room down there with blocks and put in it a <b>Frost fan</b> (Tab) to cool the air, a <b>Gas pump</b> set to CO₂ to bottle the bad air and an <b>Air vent</b> fed oxygen canisters. <b>Emberite vein</b> glows in the floor between the magma: only a drill bites it, and a Smelter turns the ore into ingots. <b>V</b> opens the map.';
+  if(r===1) return '<b>Ember plate</b> takes 2 Emberite ingots, 2 iron plates and 1 CO₂ canister on a Clockwork bench (<b>Q</b>). A Vent cap on the Carbon vent fills CO₂ canisters. <b>Pipes</b> (Tab) carry canisters and water casks from a pump, cap or drill straight to a machine, with no belt.';
+  if(r===2) return '<b>Thermocells</b> take 2 Emberite ingots, 1 Frost coil and 1 methane canister. The Methane vent is far down the east tunnel: lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end (<b>Q</b> sets one to load, one to unload) and put a <b>Mine cart</b> on them to haul the canisters home.';
+  if(r===3) return '<b>A Deep core sets only in heat:</b> its bench must stand in air of '+HOT_BENCH+' °C or more, so build it in the Emberdeep, away from any Frost fan. It takes 2 Ember plate, 1 Thermocell and 2 Rune cores. Send the parts down and the cores up by Lift, belt, pipe or cart. <b>B</b> copies a group of machines to stamp down again.';
+  if(r===4) return '<b>The Forge crown</b> takes 2 Deep cores, 1 Lodestone heart and 4 Ember plate on a Clockwork bench (<b>Q</b>), which needs a full 150 kW.';
+  return 'The Great Forge is crowned and now sends <b>orders without end</b>, each a third larger than the last. Rank '+r+'. Anything it is sent beyond the order it keeps for the next one.';
+}
+const hotWhy=e=>S.tk[e.y*WW+e.x]>=HOT_BENCH?null:'A Deep core sets only in heat: this bench must stand in air of '+HOT_BENCH+' °C or more, as in the Emberdeep away from any Frost fan (it is '+Math.round(S.tk[e.y*WW+e.x])+' °C here)';
 function checkGoal(){
   const g=GOALS[S.goal]; if(!g) return;
   for(const k in g.need) if((S.delivered[k]||0)<g.need[k]) return;
@@ -1725,6 +2014,7 @@ function breakTile(tx,ty){
 }
 function removeEnt(e){
   const c=entContents(e);
+  if(isRail(e)){ const ct=cartAt(e.x,e.y)||carts().find(q=>q.x===e.x&&q.y===e.y); if(ct){S.carts.splice(S.carts.indexOf(ct),1);addInv('cart',1);for(const k in ct.inv){if(k!==HEAVY)addInv(k,ct.inv[k]);}toast('Picked up the Mine cart and its load.');} }
   S.ents.delete(e.y*WW+e.x); netDirty=true;
   if(e.type==='airlock') S.tiles[e.y*WW+e.x]=AIR;
   addInv(e.type,1); sfx('pick');
@@ -1733,6 +2023,7 @@ function removeEnt(e){
 }
 function tryPlace(tx,ty){
   const id=S.hotbar[S.sel]; if(!id||!have(id)) return false;
+  if(id==='cart') return placeCart(tx,ty);
   const it=IT[id]; if(it.place===undefined&&!it.ent) return false;
   if(tx<0||ty<0||tx>=WW||ty>=WH||!inReach(tx,ty)) return false;
   if(!clearLine(tx,ty)){ if(S.tiles[ty*WW+tx]===AIR&&!S.ents.has(ty*WW+tx)&&S.time-blockedT>4){blockedT=S.time;toast('Something is in the way. You need a clear line from the dwarf to that spot.');} return false; }
@@ -1754,6 +2045,7 @@ function tryPlace(tx,ty){
 function collect(e){
   let got={};
   const g=(id,n)=>{if(id&&n>0){got[id]=(got[id]||0)+n;addInv(id,n);}};
+  if(isRail(e)){ const ct=cartAt(e.x,e.y); if(ct){for(const k of Object.keys(ct.inv)) if(k!==HEAVY){g(k,ct.inv[k]);delete ct.inv[k];}} }
   let heavy=false;
   if(e.type==='chest'){const keep={};for(const k in e.inv){if(k===HEAVY){keep[k]=e.inv[k];heavy=true;}else g(k,e.inv[k]);}e.inv=keep;}
   else if(e.items){heavy=e.items.some(it=>it.item===HEAVY);for(const it of e.items)if(it.item!==HEAVY)g(it.item,1);e.items=e.items.filter(it=>it.item===HEAVY);}
@@ -1766,7 +2058,10 @@ function collect(e){
 }
 function insert(e,fill){
   if(e.type==='core'){
-    const g=GOALS[S.goal]; if(!g){toast('The Forge is complete.');return;}
+    const g=GOALS[S.goal];
+    if(!g){ const od=S.order; if(!od){toast('The Forge is complete.');return;}
+      let tot=0; for(const k in od.need){const n=Math.min(have(k),od.need[k]-(od.got[k]||0)); if(n>0){takeInv(k,n);od.got[k]=(od.got[k]||0)+n;tot+=n;}}
+      toast(tot?'Delivered '+tot+' items to the Forge':'You carry nothing this order needs'); if(tot)sfx('pick'); hudDirty=true; checkOrder(); return; }
     if(S.goal===1&&(have('gear')||have('circuit'))){toast('The Forge wants to see motion: in this stage it takes gears and rune circuits only from a machine. Stand a Clockwork bench beside the Forge with its arrow pointing in, or end a belt at the Forge.',true);return;}
     { const mo={2:'cell',5:'frame',8:'frostcoil'}[S.goal];
       if(mo&&have(mo)&&(S.delivered[mo]||0)<g.need[mo]){toast('In this stage the Forge takes '+IT[mo].n.toLowerCase()+'s only from a machine: point the Clockwork bench\'s arrow at the Forge, or at a belt that ends there. Keep the ones you carry: a later work needs them.',true);return;} }
@@ -1908,12 +2203,13 @@ function mouseTile(){return {tx:Math.floor((mouse.sx+camX)/T),ty:Math.floor((mou
 let blockedT=-99;
 function handleMining(dt){
   if(!mouse.left||!mouse.in){mine=null;return;}
+  if(strikeBug()){mouse.left=false;mine=null;return;}
   const {tx,ty}=mouseTile();
   if(!inReach(tx,ty)){mine=null;return;}
   const i=ty*WW+tx, e=S.ents.get(i);
   let hard;
   if(e){if(e.type==='core'){mine=null;return;}hard=.35;}
-  else{const t=tileAt(tx,ty);if(t===LODE&&S.time-blockedT>4){blockedT=S.time;toast('Lodestone is too hard for a pick. Place a Spark drill on top of it.');}
+  else{const t=tileAt(tx,ty);if((t===LODE||t===EMBER)&&S.time-blockedT>4){blockedT=S.time;toast((t===LODE?'Lodestone':'Emberite')+' is too hard for a pick. Place a Spark drill on top of it.');}
     if(t===AIR||!isFinite(TP[t].hard)){mine=null;return;}hard=TP[t].hard;
     // every solid block breaks in the same time by hand: one Burner drill cycle (Deep bits speeds both).
     // Fixtures you placed (torches, doors, catwalks), mushrooms and machines still come away quickly.
@@ -1930,7 +2226,7 @@ function handleMining(dt){
 
 // ---------- particles & toasts ----------
 const parts=[];
-const TILE_RGB={1:'#7a5034',2:'#4e9a7a',3:'#70747c',4:'#26262b',5:'#cf7a44',6:'#d4bfae',8:'#c9b9a0',9:'#3f9fb0',10:'#aa7642',11:'#985040',12:'#f2a03d',18:'#f3eccd',19:'#8a6038',20:'#8a6038',24:'#cfeaf8',25:'#9e84ec'};
+const TILE_RGB={1:'#7a5034',2:'#4e9a7a',3:'#70747c',4:'#26262b',5:'#cf7a44',6:'#d4bfae',8:'#c9b9a0',9:'#3f9fb0',10:'#aa7642',11:'#985040',12:'#f2a03d',18:'#f3eccd',19:'#8a6038',20:'#8a6038',24:'#cfeaf8',25:'#9e84ec',26:'#e0642a',27:'#c8553a'};
 function burst(tx,ty,t){
   const col=TILE_RGB[t]||'#888';
   for(let k=0;k<8;k++) parts.push({x:tx+.5,y:ty+.5,vx:(Math.random()-.5)*6,vy:-Math.random()*6,life:.5+Math.random()*.3,col});
@@ -2064,6 +2360,8 @@ function makeTex(t,v){
     case COPPER: base(108,111,118,20); blobs(206,118,62,5,40); break;
     case IRON: base(108,111,118,20); blobs(212,186,164,5,30); break;
     case LODE: base(58,54,84,18); blobs(158,132,236,5,34); break;
+    case MAGMA: base(120,38,18,34); blobs(255,160,50,6,40); break;
+    case EMBER: base(74,52,50,18); blobs(255,112,48,5,30); break;
     case BEDROCK: base(42,40,48,30); break;
     case LOG: for(let y=0;y<16;y++)for(let x=0;x<16;x++){const s=(x===6||x===10)?-20:0;const k=(n(x,y)-.5)*14+s;
         if(x<4||x>11) set(x,y,0,0,0,0); else set(x,y,clamp(200+k,0,255),clamp(186+k,0,255),clamp(160+k,0,255));} break;
@@ -2080,7 +2378,7 @@ function makeTex(t,v){
   }
   g.putImageData(img,0,0); return c;
 }
-function buildTextures(){for(const t of [DIRT,GRASS,STONE,COAL,COPPER,IRON,BEDROCK,LOG,LEAF,PLANK,BRICK,VENTC,VENTM,VENTO,STORM,AQUIFER,SALT,ICE,LODE,99]){TEX[t]=[];for(let v=0;v<4;v++)TEX[t].push(makeTex(t,v));}}
+function buildTextures(){for(const t of [DIRT,GRASS,STONE,COAL,COPPER,IRON,BEDROCK,LOG,LEAF,PLANK,BRICK,VENTC,VENTM,VENTO,STORM,AQUIFER,SALT,ICE,LODE,MAGMA,EMBER,99]){TEX[t]=[];for(let v=0;v<4;v++)TEX[t].push(makeTex(t,v));}}
 
 // ---------- drawing primitives ----------
 function arrow(g,px,py,s,dir){
@@ -2111,9 +2409,17 @@ function catwalkArt(g,px,py,s){
   g.fillStyle='#5a3b20';g.fillRect(px+1*u,py+2*u,1.2*u,4*u);g.fillRect(px+13.8*u,py+2*u,1.2*u,4*u);
 }
 function drawDoor(px,py,open,x,y){g.drawImage(TEX[99][(hash(x,y,3)*4)|0],px,py,T,T);doorArt(g,px,py,T,open);}
+function cartArt(g,x,y,s){const u=s/16;g.fillStyle='#5a4a3a';g.fillRect(x+2*u,y+5*u,12*u,6.5*u);g.fillStyle='#8a7455';g.fillRect(x+2*u,y+5*u,12*u,1.5*u);g.fillStyle='#22252b';g.beginPath();g.arc(x+5*u,y+12.5*u,1.8*u,0,7);g.arc(x+11*u,y+12.5*u,1.8*u,0,7);g.fill();}
 function drawEnt(g,type,dir,px,py,s,t,e,icon){
   const u=s/16, on=e&&e.on;
   switch(type){
+    case 'pipe':{g.fillStyle='#5d6b78';g.fillRect(px+5*u,py+5*u,6*u,6*u);
+      if(e&&!icon){for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const n=entAt(e.x+dx,e.y+dy);if(n&&n!==e)g.fillRect(px+(dx>0?11:dx<0?0:5)*u,py+(dy>0?11:dy<0?0:5)*u,(dx?5:6)*u,(dy?5:6)*u);}}
+      else g.fillRect(px,py+5*u,s,6*u);
+      g.fillStyle='#8fa2b3';g.fillRect(px+6*u,py+6*u,4*u,1.5*u);return;}
+    case 'rail': case 'railstop':{g.fillStyle='#4a3a2a';for(let k=0;k<4;k++)g.fillRect(px+(1+k*4)*u,py+13.5*u,2*u,2.5*u);g.fillStyle='#9aa3ad';g.fillRect(px,py+12.5*u,s,1.2*u);
+      if(type==='railstop'){g.fillStyle=e&&e.mode==='unload'?'#e0803a':'#5ac06a';g.fillRect(px+7*u,py+4*u,2*u,8.5*u);g.fillRect(px+4*u,py+3*u,8*u,3*u);}return;}
+    case 'chiller':{g.fillStyle='#39485a';g.fillRect(px+2*u,py+2*u,12*u,13*u);g.fillStyle='#8fd8ff';const a=on?t*6:0;for(let k=0;k<4;k++){const an=a+k*Math.PI/2;g.fillRect(px+8*u+Math.cos(an)*3.5*u-u,py+8*u+Math.sin(an)*3.5*u-u,2*u,2*u);}g.fillStyle='#dff4ff';g.fillRect(px+7*u,py+7*u,2*u,2*u);return;}
     case 'belt':{
       g.fillStyle='#262a31';g.fillRect(px,py+10*u,s,6*u);
       g.fillStyle='#4b525d';g.fillRect(px,py+10*u,s,1.5*u);
@@ -2336,6 +2642,13 @@ function drawItem(g,id,x,y,s){
   const it=IT[id]; if(!it) return; const u=s/16;
   if(it.ent){drawEnt(g,it.ent,it.ent==='lift'?-1:1,x,y,s,0,null,true);return;}
   switch(id){
+    case 'ember_ore': rock(g,x,y,u,'#ff7a3a');return;
+    case 'ember_ingot': plate(g,x,y,u,'#ff8a4a','#a8431c');return;
+    case 'emberplate': plate(g,x,y,u,'#ffb36b','#7a2c12');g.fillStyle='#3a1608';g.fillRect(x+4*u,y+8*u,8*u,u);return;
+    case 'thermocell': g.fillStyle='#2b3140';g.fillRect(x+4*u,y+2*u,8*u,12*u);g.fillStyle='#ff8a4a';g.fillRect(x+5*u,y+3*u,6*u,5*u);g.fillStyle='#8fd8ff';g.fillRect(x+5*u,y+8*u,6*u,5*u);return;
+    case 'deepcore': g.fillStyle='#3a1608';g.beginPath();g.arc(x+8*u,y+8*u,6*u,0,7);g.fill();g.fillStyle='#ff8a4a';g.beginPath();g.arc(x+8*u,y+8*u,3.5*u,0,7);g.fill();g.fillStyle='#fff0c0';g.beginPath();g.arc(x+8*u,y+8*u,1.5*u,0,7);g.fill();return;
+    case 'crown': g.fillStyle='#f0c040';g.beginPath();g.moveTo(x+2*u,y+13*u);g.lineTo(x+2*u,y+5*u);g.lineTo(x+5*u,y+9*u);g.lineTo(x+8*u,y+3*u);g.lineTo(x+11*u,y+9*u);g.lineTo(x+14*u,y+5*u);g.lineTo(x+14*u,y+13*u);g.closePath();g.fill();g.fillStyle='#ff6a3a';g.fillRect(x+7*u,y+10*u,2*u,2*u);return;
+    case 'cart': cartArt(g,x,y,s);return;
     case 'dirt': case 'stone': case 'brick': g.drawImage(TEX[it.place][0],x+2*u,y+2*u,12*u,12*u);
       g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x+2*u,y+13*u,12*u,u);return;
     case 'wood': g.fillStyle='#6e4626';g.fillRect(x+2*u,y+5*u,11*u,7*u);g.fillStyle='#c79a5e';g.fillRect(x+11*u,y+5*u,3*u,7*u);g.fillStyle='#9a6a3a';g.fillRect(x+12*u,y+7*u,1*u,3*u);return;
@@ -2439,7 +2752,7 @@ function computeLight(lx0,ly0,LW,LH){
   for(let i=0;i<LW*LH;i++){const l=clamp(Math.max(LG[i],2.2)/15,0,1);const a=Math.pow(1-l,1.25);dd[i*4]=5;dd[i*4+1]=6;dd[i*4+2]=10;dd[i*4+3]=Math.round(a*255);}
   lightG.putImageData(lightImg,0,0);
 }
-const TLIGHT=new Uint8Array(32); TLIGHT[TORCH]=14; TLIGHT[LEAF]=6; TLIGHT[GRASS]=4; TLIGHT[STORM]=9; TLIGHT[VENTC]=7; TLIGHT[VENTM]=6; TLIGHT[VENTO]=8;
+const TLIGHT=new Uint8Array(32); TLIGHT[TORCH]=14; TLIGHT[LEAF]=6; TLIGHT[GRASS]=4; TLIGHT[STORM]=9; TLIGHT[MAGMA]=11; TLIGHT[EMBER]=5; TLIGHT[VENTC]=7; TLIGHT[VENTM]=6; TLIGHT[VENTO]=8;
 let gasView=0; // 0 off, 1 gases, 2 heat
 // heat colours: cold blue, comfortable grey-green, warm amber, scorching red, white-hot
 const HEAT_STOPS=[[-20,[170,140,255]],[0,[60,110,230]],[22,[70,120,100]],[40,[220,170,60]],[60,[230,70,40]],[200,[255,240,220]]];
@@ -2540,6 +2853,19 @@ function render(){
   g.drawImage(lightC,0,0,LW,LH,lx0*T-camX+T/2-T/2,ly0*T-camY,LW*T,LH*T);
   g.imageSmoothingEnabled=false;
   // "no coal" signs, drawn over the lighting so they show in a dark hall: an amber plate with a struck-through coal lump
+  for(const c of carts()){ const fx=c.nx===null?c.x:c.x+(c.nx-c.x)*c.p, fy=c.nx===null?c.y:c.y+(c.ny-c.y)*c.p;
+    if(fx<x0-1||fx>x1+1||fy<y0-1||fy>y1+2||!SEEN[c.y*WW+c.x]) continue;
+    const px=fx*T-camX, py=fy*T-camY-T*.06; cartArt(g,px,py,T);
+    const n=cartLoad(c); if(n){const k=Object.keys(c.inv)[0]; if(ICON[k+'_c']) g.drawImage(ICON[k+'_c'],px+T*.25,py+T*.02,T*.5,T*.5);} }
+  for(const b of bugs){ if(b.x<x0-1||b.x>x1+1||b.y<y0-1||b.y>y1+2||!SEEN[Math.floor(b.y-.01)*WW+Math.floor(b.x)]) continue;
+    const u=T/16, px=(b.x-.45)*T-camX, py=(b.y-.55+b.fall)*T-camY, wob=b.chew?Math.sin(t*30)*u:0;
+    g.fillStyle='#1a1512';g.fillRect(px+2*u+wob,py+2*u,10*u,6*u);g.fillStyle='#3a2c22';g.fillRect(px+3*u+wob,py+2*u,8*u,2*u);
+    g.fillStyle='#1a1512';for(let q=0;q<3;q++)g.fillRect(px+(3+q*3.5)*u+wob,py+8*u,u,1.5*u+((t*10+q)|0)%2*u);
+    g.fillStyle='#ffcf5a';const ex=b.dir>0?10:2;g.fillRect(px+ex*u+wob,py+4*u,1.5*u,1.5*u);g.fillRect(px+(ex+(b.dir>0?-2.5:2.5))*u+wob,py+4*u,1.5*u,1.5*u); }
+  if((bp||bpA)&&mouse.in&&!uiOpen()){ const {tx,ty}=mouseTile();
+    if(bp){ g.globalAlpha=.55; for(const c of bp.ents) drawEnt(g,c.type,c.dir,(tx+c.dx)*T-camX,(ty+c.dy)*T-camY,T,t,null,true); g.globalAlpha=1;
+      g.strokeStyle='#ffd75e'; g.lineWidth=2; g.strokeRect(tx*T-camX,ty*T-camY,bp.w*T,bp.h*T); }
+    else { const x0b=Math.min(bpA.x,tx),y0b=Math.min(bpA.y,ty); g.strokeStyle='#8fd8ff'; g.lineWidth=2; g.setLineDash([6,4]); g.strokeRect(x0b*T-camX,y0b*T-camY,(Math.abs(bpA.x-tx)+1)*T,(Math.abs(bpA.y-ty)+1)*T); g.setLineDash([]); } }
   if(((t*2.5)|0)%2===0) for(const e of S.ents.values()){
     if(e.x<x0-1||e.x>x1+1||e.y<y0-1||e.y>y1+2||!SEEN[e.y*WW+e.x]) continue;
     const bare=noOre(e); if(!bare&&!outOfCoal(e)) continue;
@@ -2662,7 +2988,7 @@ function drawPlayer(p){
 // ---------- HUD ----------
 const $=id=>document.getElementById(id);
 let invDirty=true, hudDirty=true, packOpen=false, resOpen=false, hudT=0, lastInvSig='';
-const uiOpen=()=>packOpen||resOpen||newsOpen||fbOpen||titleOpen;
+const uiOpen=()=>packOpen||resOpen||newsOpen||fbOpen||titleOpen||mapOpen;
 let lastResSig='';
 function buildHotbar(){
   const hb=$('hotbar'); hb.innerHTML='';
@@ -2715,7 +3041,7 @@ function nextHint(){
   if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. '+(forgeFoul()?'Your fires now make more CO₂ than the Great Forge\'s flue can draw off, so even the air beside it is turning bad. <b>Spark drills</b> burn nothing, and CO₂ drains away into any pit or shaft you dig in the floor.':'The air beside the <b>Great Forge</b> stays clean.');
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
-  if(S.won) return 'The Lodestone Heart beats. Keep delving: the factory is yours to grow.';
+  if(S.won) return orderHint();
   if(S.goal===0&&!types.has('drill')) return '<b>Start:</b> walk east to the pale <b>iron outcrop</b>. Select the Burner drill (1) and right-click to place it on top of the ore. Press <b>F</b> on it to load coal.';
   if(S.goal===0&&!types.has('furnace')) return '<b>Next:</b> place the Smelter on the side the drill\'s orange arrow points to. Ore flows straight in. Fuel it with <b>F</b>.';
   if(S.goal===0&&!types.has('belt')) return '<b>Next:</b> lay Belts from the smelter\'s output arrow toward the Great Forge. Belts push into whatever they run into. A mushroom stalk in the way comes down with the left mouse button and gives wood.';
@@ -2812,16 +3138,16 @@ function nextHint(){
   return 'Rune cores need brick: smelt stone in a Smelter. Benches set to Rune core take gears, rune circuits and brick.';
 }
 function updateGoalCard(){
-  const g0=GOALS[Math.min(S.goal,GOALS.length-1)], done=S.goal>=GOALS.length;
-  $('goalStep').textContent=done?'The Great Forge · complete':`The Great Forge · stage ${S.goal+1} of ${GOALS.length}`;
-  $('goalTitle').textContent=done?'The Lodestone Heart beats':g0.title;
+  const g0=GOALS[Math.min(S.goal,GOALS.length-1)], done=S.goal>=GOALS.length, od=done&&S.order, src=od?od.need:g0.need, got=od?od.got:S.delivered, rk=S.rank||0;
+  $('goalStep').textContent=done?(od?'The Great Forge · rank '+rk+' · '+(rk<DEEP.length?'deep work '+(rk+1)+' of '+DEEP.length:'order '+(rk-DEEP.length+1)):'The Great Forge · complete'):`The Great Forge · stage ${S.goal+1} of ${GOALS.length}`;
+  $('goalTitle').textContent=done?(od?od.title:'The Lodestone Heart beats'):g0.title;
   let h='';
-  if(!done) for(const k in g0.need){
-    const d=S.delivered[k]||0,n=g0.need[k];
+  if(!done||od) for(const k in src){
+    const d=got[k]||0,n=src[k];
     h+=`<div class="need${d>=n?' done':''}"><img alt="" src="${ICON[k]}"><span>${IT[k].n}</span><span class="ct">${d} / ${n}</span><div class="bar"><i style="width:${(d/n*100).toFixed(1)}%"></i></div></div>`;
   }
   $('needs').innerHTML=h;
-  $('goalUnlock').textContent=done?'':g0.text;
+  $('goalUnlock').textContent=done?(od?(orderFor(rk).text||''):''):g0.text;
   $('hint').innerHTML=nextHint();
   const R=S.research, tc=R.active&&TECH[R.active];
   $('resLine').innerHTML=tc
@@ -2925,6 +3251,9 @@ function updateTip(){
         if(e.type==='generator') h+=`<div class="m">Fuel ${Math.ceil(e.fuel)} s at full load · water ${(e.water||0).toFixed(1)} / ${STEAM_TANK} · boiler ${Math.round((e.heat||0)*100)}%</div><div class="m">Coal fire boils water; the steam turns the turbine, then vents above as hot steam that condenses and drips. Draws water from a pool around it · F insert coal or water casks</div>`;
         if(e.type==='gasgen') h+=`<div class="m">Fuel ${Math.ceil(e.fuel)} s at full load · ${e.fuelK==='h'?'hydrogen + oxygen → water':'methane + oxygen → CO₂ + water'} · F insert canisters</div>`;
         break;}
+      case 'pipe': {const net=pipeNet(e), tk=pipeTakers(net); h=`<div class="t">Pipe</div><div class="m">A run of ${net.length} pipe${net.length>1?'s':''} · ${tk.length?'feeds '+[...new Set(tk.map(n=>n.type==='core'?'the Great Forge':IT[n.type].n))].join(', '):'no machine stands against it yet'}</div><div class="m">Carries water casks and gas canisters. Point a pump, Vent cap or drill at any pipe of the run.</div>`;break;}
+      case 'rail': case 'railstop': {const ct=cartAt(e.x,e.y); h=`<div class="t">${e.type==='rail'?'Rail':'Cart stop · '+(e.mode==='unload'?'unload':'load')}</div>${e.type==='railstop'?`<div class="m">${e.mode==='unload'?'Carts hand their load to whatever stands beside this stop':'Carts take what the chests and machines beside this stop hold'} · Q switches</div>`:''}${ct?`<div class="s">Mine cart: ${Object.entries(ct.inv).map(([k,n])=>n+' '+IT[k].n.toLowerCase()).join(', ')||'empty'} · E takes its load</div>`:''}`;break;}
+      case 'chiller': h=`<div class="t">Frost fan</div><div class="m">${e.st||''}</div><div class="m">${netLine(e)}</div>`;break;
       case 'lamp': h=`<div class="t">Mote lamp</div><div class="m">${netLine(e)}</div>`;break;
       case 'lab':{const pk=Object.entries(e.packs).filter(([,n])=>n>0).map(([k,n])=>`${n} ${IT[k].n.toLowerCase()}`).join(', ');
         h=`<div class="t">Scriptorium</div><div class="s">${e.st||''}</div><div class="m">${pk||'No packs'} · ${netLine(e)}</div><div class="m">T research · F insert packs</div>`;break;}
@@ -2982,7 +3311,7 @@ function hud(dt){
 function showWin(){
   sfx('win');
   const m=Math.round(S.time/60);
-  $('winText').textContent=`The Lodestone Heart beats after ${m} minute${m===1?'':'s'} underground. Your factory keeps running if you want to keep building.`;
+  $('winText').textContent=`The Lodestone Heart beats after ${m} minute${m===1?'':'s'} underground. The Forge is not done with you: five deep works wait in the Emberdeep under the hall, and after them orders without end.`;
   $('win').hidden=false;
 }
 
@@ -2993,6 +3322,16 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.19.0',date:'2026-12-26',notes:[
+    "The Forge keeps asking after the Heart: five deep works (stages 11 to 15), then orders without end, each a third larger than the last. The goal card shows your Forge rank.",
+    "The Emberdeep: a long hot cavern about 38 blocks under the hall, floored with magma and Emberite vein. Its air is scalding CO₂. New: Emberite ingots, Ember plate, Thermocells, Deep cores (made only in heat) and the Forge crown. Older worlds get the Emberdeep too.",
+    "Frost fan: cools the air within 4 tiles to 20 °C, so you can work in the deep.",
+    "Pipes: carry water casks and gas canisters from a pump, Vent cap or drill straight to machines, with no belt, even through a Rune airlock.",
+    "Rails, Cart stops and Mine carts: a cart carries 40 items back and forth along rails, far faster than a belt. Q sets a stop to load or unload.",
+    "Blueprints: press B on two corners to copy the machines between them, then right mouse stamps the copy from your pack.",
+    "Gnawers: from stage 4, beetles come out of the dark and chew belts, lifts, pipes and rails loose where no light reaches. Torches and Mote lamps keep them off; a blow kills one.",
+    "Map: press V to see everything you have explored.",
+  ]},
   {v:'0.18.7',date:'2026-12-26',notes:[
     "The 'dense air' warning and hint now name the likeliest cause first: blocks you set have walled the air in. They say to open a gap for a moment to let it out.",
   ]},
@@ -3452,7 +3791,7 @@ function serialize(){
   return {v:2,seed:S.seed,tiles:b64(S.tiles),ore:b64(S.ore),seen:b64(S.seen),go:packF(S.go,40,S.tiles),gc:packF(S.gc,40,S.tiles),gm:packF(S.gm,40,S.tiles),gh:packF(S.gh,40,S.tiles),gn:packF(S.gn,40,S.tiles),gs:packF(S.gs,40,S.tiles),wa:packF(S.wa,250,S.tiles),ic:packI(S.ic,S.tiles),tk:packT(S.tk,S.tiles),
     vents:S.vents,core:S.core,ents:[...S.ents.values()],
     player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,store:S.store,storeTold:!!S.storeTold,n2Told:!!S.n2Told,steamTold:!!S.steamTold,rich:S.rich===2?2:1,
-    unlocked:[...S.unlocked],won:S.won,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
+    unlocked:[...S.unlocked],won:S.won,rank:S.rank|0,orderGot:S.order?S.order.got:null,bugTold:!!S.bugTold,carts:carts().map(c=>({x:c.x,y:c.y,dir:c.dir,inv:c.inv})),cartTold:!!S.cartTold,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
 }
 // ---------- loading saves safely ----------
 // A save can come from a file someone else made, so nothing in it is trusted. Before a loaded world is used,
@@ -3502,9 +3841,11 @@ function deserialize(d){
   const W={v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
     vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
     ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
-    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,n2Told:!!d.n2Told,steamTold:!!d.steamTold,rich:d.rich===2?2:1,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),
+    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,n2Told:!!d.n2Told,steamTold:!!d.steamTold,rich:d.rich===2?2:1,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),rank:Math.max(0,int(d.rank)),orderGot:cleanCounts(d.orderGot,isItem),cartTold:!!d.cartTold,bugTold:!!d.bugTold,
+    carts:(Array.isArray(d.carts)?d.carts:[]).slice(0,40).filter(c=>c&&typeof c==='object').map(c=>({x:int(c.x,-1),y:int(c.y,-1),dir:num(c.dir)<0?-1:1,p:0,nx:null,ny:null,wait:0,inv:cleanCounts(c.inv,isItem)})).filter(c=>c.x>=0&&c.y>=0&&c.x<WW&&c.y<WH),
     research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
   if(!W.won&&!W.tiles.includes(LODE)) placeLode(W); // saves from before v0.7 have no Lodestone
+  if(!W.tiles.includes(MAGMA)) placeDeep(W); // saves from before v0.19 have no Emberdeep
   return W;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(serialize()));}catch(err){}}
@@ -3608,8 +3949,10 @@ function onKey(e,down){
   if((newsOpen||fbOpen)&&e.code!=='Escape') return; // What's new or Feedback is showing: only Esc does anything
   if(e.code==='Tab'||e.code==='KeyC'){setPack(!packOpen);return;}
   if(e.code==='KeyT'){setResearch(!resOpen);return;}
-  if(e.code==='Escape'){setPack(false);setResearch(false);setNews(false);setFb(false);$('win').hidden=true;return;}
+  if(e.code==='Escape'){if(bp||bpA){bp=null;bpA=null;toast('Blueprint dropped.');}setMap(false);setPack(false);setResearch(false);setNews(false);setFb(false);$('win').hidden=true;return;}
   if(newsOpen) return;
+  if(e.code==='KeyV'){setMap(!mapOpen);return;}
+  if(mapOpen) return;
   if(e.code==='KeyM'){setSound(!sndOn);toast('Sound '+(sndOn?'on':'off'));return;}
   if(e.code==='KeyN'){setMusic(!musOn);toast('Music '+(musOn?'on':'off'));return;}
   if(e.code==='KeyG'){gasView=(gasView+1)%3;$('legend').hidden=gasView!==1;$('heatLegend').hidden=gasView!==2;
@@ -3619,6 +3962,7 @@ function onKey(e,down){
   if(e.code==='KeyR'){const id=S.hotbar[S.sel];if(id==='lift')S.lrot*=-1;else S.rot*=-1;invDirty=true;return;}
   if(uiOpen()) return;
   const {tx,ty}=mouseTile(), ent=entAt(tx,ty);
+  if(e.code==='KeyB'){bpKey(tx,ty);return;}
   if(['KeyE','KeyF','KeyQ'].includes(e.code)){
     if(!ent){toast('Point at a machine first');return;}
     if(!inReach(tx,ty)){toast('Too far away');return;}
@@ -3639,7 +3983,8 @@ function onKey(e,down){
         else{ const k=kinds.indexOf(ent.flt)+1; ent.flt=k<kinds.length?kinds[k]:null; ent.fw=0;
           toast(ent.flt?'Splitter filter: '+IT[ent.flt].n.toLowerCase()+' goes up, everything else goes straight on. Whatever the top line feeds now gets only '+IT[ent.flt].n.toLowerCase()+'. Q again for the next item'+(k+1<kinds.length?'':' (then off)')+'.':'Splitter filter off: every other item goes up.'); }
       }
-      else toast('Q changes a Clockwork bench recipe, a Pump\'s gas or a Splitter\'s filter');
+      else if(ent.type==='railstop'){ent.mode=ent.mode==='unload'?'load':'unload';toast(ent.mode==='unload'?'Cart stop: carts unload here, into whatever stands beside the stop.':'Cart stop: carts load here, from the chests and machines beside the stop.');}
+      else toast('Q changes a Clockwork bench recipe, a Pump\'s gas, a Splitter\'s filter or a Cart stop');
     }
   }
 }
@@ -3755,6 +4100,8 @@ function breathe(dt){
 }
 function update(dt){
   S.time+=dt;
+  if(S.won&&!S.order) startOrder();
+  tickMagma(dt);
   updatePlayer(dt);
   breathe(dt);
   simT+=dt;
@@ -3793,6 +4140,8 @@ function update(dt){
   if(netDirty) rebuildNets();
   for(const n of nets){n.cap=0;n.dem=0;}
   for(const e of S.ents.values()) tickEnt(e,dt);
+  tickCarts(dt);
+  tickBugs(dt);
   for(const n of nets){
     n.sat=n.dem>0?Math.min(1,n.cap/n.dem):(n.cap>0?1:0);
     n.load=n.cap>0?Math.min(1,n.dem/n.cap):0;
@@ -3824,7 +4173,7 @@ function update(dt){
   }
   for(let k=puffs.length-1;k>=0;k--){const q=puffs[k];q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy*=1-dt*.6;q.life-=dt;if(q.life<=0)puffs.splice(k,1);}
   handleMining(dt);
-  if(mouse.right&&mouse.in&&!uiOpen()){const {tx,ty}=mouseTile();const k=ty*WW+tx;if(k!==lastPlace&&tryPlace(tx,ty))lastPlace=k;}
+  if(mouse.right&&mouse.in&&!uiOpen()){const {tx,ty}=mouseTile();const k=ty*WW+tx;if(bp){if(k!==lastPlace){lastPlace=k;stampBP(tx,ty);}}else if(k!==lastPlace&&tryPlace(tx,ty))lastPlace=k;}
   for(let k=parts.length-1;k>=0;k--){const q=parts[k];q.vy+=30*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt;if(q.life<=0)parts.splice(k,1);}
   coreFlash=Math.max(0,coreFlash-dt*2); blastFlash=Math.max(0,blastFlash-dt*4);
 }

@@ -1,7 +1,14 @@
 {
-  "version": "0.18.7",
+  "version": "0.19.0",
   "date": "2026-12-26",
   "notes": [
-    "The 'dense air' warning and hint now name the likeliest cause first: blocks you set have walled the air in. They say to open a gap for a moment to let it out."
+    "The Forge keeps asking after the Heart: five deep works (stages 11 to 15), then orders without end, each a third larger than the last. The goal card shows your Forge rank.",
+    "The Emberdeep: a long hot cavern about 38 blocks under the hall, floored with magma and Emberite vein. Its air is scalding CO₂. New: Emberite ingots, Ember plate, Thermocells, Deep cores (made only in heat) and the Forge crown. Older worlds get the Emberdeep too.",
+    "Frost fan: cools the air within 4 tiles to 20 °C, so you can work in the deep.",
+    "Pipes: carry water casks and gas canisters from a pump, Vent cap or drill straight to machines, with no belt, even through a Rune airlock.",
+    "Rails, Cart stops and Mine carts: a cart carries 40 items back and forth along rails, far faster than a belt. Q sets a stop to load or unload.",
+    "Blueprints: press B on two corners to copy the machines between them, then right mouse stamps the copy from your pack.",
+    "Gnawers: from stage 4, beetles come out of the dark and chew belts, lifts, pipes and rails loose where no light reaches. Torches and Mote lamps keep them off; a blow kills one.",
+    "Map: press V to see everything you have explored."
   ]
 }

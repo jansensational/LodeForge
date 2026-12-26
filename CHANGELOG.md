@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.14.4 · 25 Dec 2026
+
+- When most of your fires are short of air, the game now says so a second time and keeps a hint up: grow Glowmoss under Mote lamps, or release oxygen canisters from an Air vent.
+- The cave warning no longer gives a depth that sounded like a sheer drop; it now says the cave runs deeper than you can jump back out of.
+- The "keeps waiting for iron plate" (or copper plate) warning and hint stop once you have two Smelters on that plate, since their advice has been taken.
+
 ## v0.14.3 · 25 Dec 2026
 
 - The pool now warns you when half of it is gone, and tells you how to get water casks from the aquifer before the still and engines run dry.

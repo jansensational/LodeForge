@@ -1383,7 +1383,7 @@ function tickEnt(e,dt){
       // a bench that keeps running out of plates: its line is too thin. Counted only while the bench is in use.
       if(miss&&(miss==='iron_plate'||miss==='copper_plate')&&S.time-(e.made||-1e9)<120&&!(S.store[r.out]>0)){e.starveK=miss;e.starve=Math.min(60,(e.starve||0)+dt);
         if(e.starve>=30&&!(S.store[miss]>0)){const told=S.starveTold||(S.starveTold={});
-          if(!told[miss]&&!(miss==='iron_plate'&&cuShort(e))){told[miss]=true;toast('A Clockwork bench keeps waiting for '+IT[miss].n.toLowerCase()+'. One drill and Smelter make only one plate every two seconds: add a second drill and Smelter on the vein and bring its plates onto the same belt.',true);}}}
+          if(!told[miss]&&smelters(miss)<2&&!(miss==='iron_plate'&&cuShort(e))){told[miss]=true;toast('A Clockwork bench keeps waiting for '+IT[miss].n.toLowerCase()+'. One drill and Smelter make only one plate every two seconds: add a second drill and Smelter on the vein and bring its plates onto the same belt.',true);}}}
       else if(miss) e.starve=Math.max(0,(e.starve||0)-dt*.5);
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase()+(S.store[miss]>0?': the Great Forge is keeping '+S.store[miss]+' (E on the Forge takes them)':'');e.t=0;break;}
       if(r.room){const why=forgeRoom(e,r.room);if(why){e.drew=false;e.np=true;e.t=0;e.st=why;break;}}
@@ -1619,6 +1619,8 @@ function hasSupport(tx,ty){
   return false;
 }
 // a bench stuck on copper passes its iron on to the Forge, so iron looks short further down the line when copper is the real want
+// how many Smelters are working on this plate: with two or more, the advice to add a second line has been taken
+function smelters(k){let n=0;for(const a of S.ents.values())if(a.type==='furnace'&&(a.out===k||SMELT[a.in]===k||SMELT[a.q]===k))n++;return n;}
 function cuShort(e){for(const a of S.ents.values())if(a!==e&&a.type==='assembler'&&a.starveK==='copper_plate'&&(a.starve||0)>=10)return true;return false;}
 // the hall pool does not refill: say so once, while half of it is still there
 function poolWatch(e){
@@ -1628,10 +1630,14 @@ function poolWatch(e){
   if(e.pool0>=4&&w<e.pool0*.5){S.poolTold=true;toast('Half of this pool is gone, and it does not refill. Before it runs dry, place a drill on the aquifer rock in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end, and F loads them into a Galvanic still or a Steam engine.',true);}
 }
 // a fire that stays short of air: say once what helps
+function shortFires(){let n=0,all=0;for(const a of S.ents.values())if(a.type==='furnace'||a.type==='drill'||a.type==='generator'){if(a.on||(a.st&&a.st.startsWith('Smothered'))){all++;if(a.st&&(a.st.startsWith('Short of air')||a.st.startsWith('Smothered')))n++;}}return {n,all};}
 function lowAir(e,a,dt){
   if(S.airTold)return;
+  if(S.airTold1){ // told once about one fire: speak again only when most of the fires are short
+    if(a<.95&&S.time-(S.airT||0)>5){S.airT=S.time;const f=shortFires();if(f.n>=4&&f.n>=f.all*.6){S.airTold=true;toast('Most of your fires are now short of air: the whole hall is running low on oxygen. Grow Glowmoss in planters under Mote lamps to turn the CO₂ back, or load an Air vent with oxygen canisters (F) to release them into the hall.',true);}}
+    return;}
   e.low=a<.95?(e.low||0)+dt:Math.max(0,(e.low||0)-dt);
-  if(e.low>=20){S.airTold=true;toast('A fire here is short of air and burns slowly: the fires around it use up the oxygen faster than fresh air drifts in. Burn an Air candle beside it, grow Glowmoss under a lamp nearby, or set the fires further apart. G senses the air where you stand.',true);}
+  if(e.low>=20&&!S.airTold1){S.airTold1=true;toast('A fire here is short of air and burns slowly: the fires around it use up the oxygen faster than fresh air drifts in. Burn an Air candle beside it, grow Glowmoss under a lamp nearby, or set the fires further apart. G senses the air where you stand.',true);}
 }
 // breaking through into a hollow that runs deep: warn once, before the dwarf walks into it
 function caveCheck(tx,ty){
@@ -1639,7 +1645,7 @@ function caveCheck(tx,ty){
   const seen=new Set([ty*WW+tx]),st=[[tx,ty]];let deep=ty,n=0;
   while(st.length&&n<200){const [x,y]=st.pop();n++;if(y>deep)deep=y;
     for(const [a,b] of (y>ty?[[x,y+1],[x-1,y],[x+1,y]]:[[x,y+1]])){const k=b*WW+a;if(seen.has(k)||tileAt(a,b)!==AIR)continue;seen.add(k);st.push([a,b]);}}
-  if(deep-ty>=4){S.caveTold=true;toast('You have broken into a cave that drops '+(deep-ty)+' tiles. You can jump two tiles and no more: to climb out of a deeper hole, place Lifts up its wall (a Lift is a ladder) or stack blocks. An Echo sensor shows the caves under the floor before you dig.',true);}
+  if(deep-ty>=4){S.caveTold=true;toast('You have broken into a cave that runs deeper than you can jump back out of. You can jump two tiles and no more: to climb out of a deeper hole, place Lifts up its wall (a Lift is a ladder) or stack blocks. An Echo sensor shows the caves under the floor before you dig.',true);}
 }
 function breakTile(tx,ty){
   const i=ty*WW+tx, t=S.tiles[i];
@@ -2660,9 +2666,11 @@ function nextHint(){
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
   const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
   if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt that runs into the engine keeps it fed.';
+  { const sf=shortFires();
+    if(sf.n>=3&&S.goal<GOALS.length&&S.time%30>=24) return '<b>Short of air:</b> '+sf.n+' of your fires burn slowly because the air around them is low on oxygen. <b>Glowmoss planters</b> under a Mote lamp turn CO₂ back into oxygen, an <b>Air vent</b> loaded with oxygen canisters releases them, and an Air candle helps for a minute. <b>G</b> senses the air where you stand.'; }
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
   if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
-  const thins=[...S.ents.values()].filter(e=>e.type==='assembler'&&(e.starve||0)>=30&&e.starveK&&!(S.store[e.starveK]>0)&&!(S.store[ASM[e.r].out]>0)&&S.time-(e.made||-1e9)<120);
+  const thins=[...S.ents.values()].filter(e=>e.type==='assembler'&&(e.starve||0)>=30&&e.starveK&&!(S.store[e.starveK]>0)&&!(S.store[ASM[e.r].out]>0)&&S.time-(e.made||-1e9)<120&&smelters(e.starveK)<2);
   const thin=thins.find(e=>e.starveK==='copper_plate')||thins[0]; // copper first: a bench stuck on copper lets its iron run past to the Forge, which starves the benches after it
   if(thin&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<20){const nm=IT[thin.starveK].n.toLowerCase(), ore=thin.starveK==='iron_plate'?'iron':'copper';
     return '<b>Short of '+ore+':</b> a Clockwork bench spends most of its time waiting for '+nm+'. One Burner drill and Smelter make one plate every two seconds, and a <b>Splitter</b> shares that between benches. Put a second drill and Smelter on the <b>'+ore+' vein</b> and bring its plates onto the same belt: a <b>Lift</b> and a few Belts carry them over the first pair.';}
@@ -2901,6 +2909,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.14.4',date:'2026-12-25',notes:[
+    "When most of your fires are short of air, the game now says so a second time and keeps a hint up: grow Glowmoss under Mote lamps, or release oxygen canisters from an Air vent.",
+    "The cave warning no longer gives a depth that sounded like a sheer drop; it now says the cave runs deeper than you can jump back out of.",
+    "The \"keeps waiting for iron plate\" (or copper plate) warning and hint stop once you have two Smelters on that plate, since their advice has been taken.",
+  ]},
   {v:'0.14.3',date:'2026-12-25',notes:[
     "The pool now warns you when half of it is gone, and tells you how to get water casks from the aquifer before the still and engines run dry.",
     "A Smelter or Burner drill that stays short of air now tells you once what helps: an Air candle, Glowmoss under a lamp, or fires set further apart.",

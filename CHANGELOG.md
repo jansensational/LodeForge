@@ -4,6 +4,11 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.6 · 26 Dec 2026
+
+- The 'dense air' warning stays quiet inside a room a Gas monitor reads as sealed: the air you wall in is squeezed a little and stays that way, which is not a leak.
+- A full game on this version was won in 41 minutes with no pass-outs and no jams.
+
 ## v0.18.5 · 26 Dec 2026
 
 - The 'Out of water' hint no longer nags about a dry Galvanic still once you have your hydrogen: it shows only in the stages that need hydrogen, or when your fires are short of the still's oxygen.

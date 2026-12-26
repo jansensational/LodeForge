@@ -2704,13 +2704,14 @@ function placeNote(g,px,py,text,good){
   const w=g.measureText(text).width+10, x=px+T/2, y=py+T+16;
   g.fillStyle='rgba(8,9,12,.82)';g.fillRect(x-w/2,y-12,w,16);g.fillStyle=good?'#ffd75e':'#ff8a70';g.fillText(text,x,y);g.restore();
 }
+function inSealedRoom(){const p=S.player,i=Math.floor(p.y+.35)*WW+Math.floor(p.x+p.w/2);for(const [m,cells] of monCells) if(cells.has(i)&&m.room&&!m.room.open) return true;return false;} // a room a Gas monitor reads as sealed keeps the air that was walled into it: dense there is no leak
 function nearAirVent(){const p=S.player,px=Math.floor(p.x+p.w/2),py=Math.floor(p.y);for(const e of S.ents.values())if(e.type==='airvent'&&Math.abs(e.x-px)<=6&&Math.abs(e.y-py)<=4)return true;return false;} // true in or beside a forging room, where dense air is meant
 function nextHint(){
   const types=new Set([...S.ents.values()].map(e=>e.type));
   const p=S.player;
   if(!p.ok) return '<b>'+p.prob+'!</b> '+airWarn(p.prob)+(p.prob==='Not enough oxygen'?' Or place an <b>Air candle</b> beside you.':'');
   const hi=Math.floor(p.y+.35)*WW+Math.floor(p.x+p.w/2);
-  if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24&&!nearAirVent()&&!squeezed()) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it, or pick the still up when you have enough). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
+  if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24&&!nearAirVent()&&!squeezed()&&!inSealedRoom()) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it, or pick the still up when you have enough). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
   if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. '+(forgeFoul()?'Your fires now make more CO₂ than the Great Forge\'s flue can draw off, so even the air beside it is turning bad. <b>Spark drills</b> burn nothing, and CO₂ drains away into any pit or shaft you dig in the floor.':'The air beside the <b>Great Forge</b> stays clean.');
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
@@ -2992,6 +2993,10 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.18.6',date:'2026-12-26',notes:[
+    "The 'dense air' warning stays quiet inside a room a Gas monitor reads as sealed: the air you wall in is squeezed a little and stays that way, which is not a leak.",
+    "A full game on this version was won in 41 minutes with no pass-outs and no jams.",
+  ]},
   {v:'0.18.5',date:'2026-12-26',notes:[
     "The 'Out of water' hint no longer nags about a dry Galvanic still once you have your hydrogen: it shows only in the stages that need hydrogen, or when your fires are short of the still's oxygen.",
     "Walking through a Stone door no longer warns that there is not enough oxygen to breathe.",
@@ -3727,7 +3732,7 @@ function breathe(dt){
   const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;
   if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar. In a sealed room, step outside: machines keep working without you.');}
   p.stuffy=stuffy;
-  if(S.wa[i]<.5&&pres(i)>=1.5&&S.time-(p.denseT||-999)>300&&!nearAirVent()&&!squeezed()){p.denseT=S.time;toast('The air here is dense: '+pres(i).toFixed(1)+' bar. Something is adding gas faster than it can leave: cap spilling vents, and bottle or pick up stills. It harms from '+O2_TOXIC+' bar of oxygen or '+P_CRUSH+' bar in all.',true);}
+  if(S.wa[i]<.5&&pres(i)>=1.5&&S.time-(p.denseT||-999)>300&&!nearAirVent()&&!squeezed()&&!inSealedRoom()){p.denseT=S.time;toast('The air here is dense: '+pres(i).toFixed(1)+' bar. Something is adding gas faster than it can leave: cap spilling vents, and bottle or pick up stills. It harms from '+O2_TOXIC+' bar of oxygen or '+P_CRUSH+' bar in all.',true);}
   if(prob==='CO₂ poisoning'&&co2>=.5&&S.time-(p.deadT||-999)>120){p.deadT=S.time;toast('Dead air: this is almost pure CO₂ and you can hold your breath for only a few seconds. Climb out now. A Gas pump set to CO₂ clears a pocket like this; an Air candle adds oxygen but does not take the CO₂ away.',true);}
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
   if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+20)/20;

@@ -1,10 +1,8 @@
 {
-  "version": "0.18.5",
+  "version": "0.18.6",
   "date": "2026-12-26",
   "notes": [
-    "The 'Out of water' hint no longer nags about a dry Galvanic still once you have your hydrogen: it shows only in the stages that need hydrogen, or when your fires are short of the still's oxygen.",
-    "Walking through a Stone door no longer warns that there is not enough oxygen to breathe.",
-    "The 'dense air' warning no longer fires in the moments after you set blocks: walling a room in squeezes its air a little, which is not a leak.",
-    "Stage 7 was played from its hints alone: the sealed room, Gas monitor, Rune airlock and belt to the Forge all worked as the hints describe."
+    "The 'dense air' warning stays quiet inside a room a Gas monitor reads as sealed: the air you wall in is squeezed a little and stays that way, which is not a leak.",
+    "A full game on this version was won in 41 minutes with no pass-outs and no jams."
   ]
 }

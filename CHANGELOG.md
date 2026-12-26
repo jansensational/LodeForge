@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.14.3 · 25 Dec 2026
+
+- The pool now warns you when half of it is gone, and tells you how to get water casks from the aquifer before the still and engines run dry.
+- A Smelter or Burner drill that stays short of air now tells you once what helps: an Air candle, Glowmoss under a lamp, or fires set further apart.
+- Digging through into a deep cave now warns you how far it drops and how to climb out again.
+- The "keeps waiting for iron plate" warning no longer shows when copper is the real shortage; the copper warning and hint come first.
+
 ## v0.14.2 · 25 Dec 2026
 
 - A Clockwork bench that spends most of its time waiting for iron or copper plate now says so: a message and a hint tell you that one drill and Smelter make only one plate every two seconds, and to add a second pair on the vein.

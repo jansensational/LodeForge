@@ -345,7 +345,7 @@ const IT = {
   brick:{n:'Brick',place:BRICK}, iron_plate:{n:'Iron plate'}, copper_plate:{n:'Copper plate'},
   gear:{n:'Gear'}, circuit:{n:'Rune circuit'}, cell:{n:'Rune core'}, torch:{n:'Torch',place:TORCH},
   water:{n:'Water cask'}, brightsalt:{n:'Brightsalt'}, door:{n:'Stone door',place:DOOR}, catwalk:{n:'Catwalk',place:CATWALK},
-  belt:{n:'Belt',ent:'belt'}, lift:{n:'Lift',ent:'lift'}, drill:{n:'Burner drill',ent:'drill'},
+  belt:{n:'Belt',ent:'belt'}, lift:{n:'Lift',ent:'lift'}, splitter:{n:'Splitter',ent:'splitter'}, drill:{n:'Burner drill',ent:'drill'},
   furnace:{n:'Smelter',ent:'furnace'}, assembler:{n:'Clockwork bench',ent:'assembler'}, chest:{n:'Chest',ent:'chest'},
   survey:{n:'Delver notes'}, schematic:{n:'Rune schematic'},
   pole:{n:'Spark pylon',ent:'pole'}, motecoil:{n:'Mote coil',ent:'motecoil'}, generator:{n:'Steam engine',ent:'generator'},
@@ -378,6 +378,7 @@ const DESC = {
   catwalk:'A grating to stand on, above gas that pools on the floor. Gas passes through it. Jump up through it; hold S to drop down.',
   belt:'Moves items sideways and pushes them into whatever it runs into.',
   lift:'Moves items up or down.',
+  splitter:'A belt that shares its load: every other item goes straight on, the rest go up into the Lift or Belt directly above it. If one way is full, everything takes the other. Feeds two benches from one line.',
   drill:'Place on top of ore. Burns coal with oxygen from the air and gives off CO₂. On a coal seam it fuels itself.',
   furnace:'Smelts ore into plates and stone into brick. Burns coal with oxygen from the air and gives off CO₂ and heat.',
   assembler:'Makes parts from plates by itself. Needs power: place it in a Spark pylon\'s shaded area. Q picks what it makes.',
@@ -459,6 +460,7 @@ const HAND = [
   {out:'circuit',n:1,in:{iron_plate:1,copper_plate:2}},
   {out:'belt',n:4,in:{iron_plate:1,gear:1}},
   {out:'lift',n:2,in:{iron_plate:2,gear:1}},
+  {out:'splitter',n:1,in:{iron_plate:2,gear:2}},
   {out:'drill',n:1,in:{iron_plate:4,gear:3,stone:4}},
   {out:'furnace',n:1,in:{stone:6}},
   {out:'chest',n:1,in:{wood:4}},
@@ -1141,7 +1143,7 @@ function makeEnt(type,x,y,dir){
   if(type==='planter'){e.water=0;e.light=0;}
   if(type==='monitor') e.room=null;
   if(type==='lab'){e.t=0;e.packs={};}
-  if(type==='belt'||type==='lift') e.items=[];
+  if(type==='belt'||type==='lift'||type==='splitter') e.items=[];
   if(type==='drill'){e.t=0;e.fuel=0;e.out=null;e.outN=0;}
   if(type==='furnace'){e.t=0;e.fuel=0;e.in=null;e.inN=0;e.out=null;e.outN=0;}
   if(type==='assembler'){e.t=0;e.r=0;e.buf={};e.out=null;e.outN=0;}
@@ -1164,10 +1166,10 @@ let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
 const FORGE_CANS=12;
 const GEN_TANK=400, GEN_BURN=.5, LAB_HOLD=20; // a Steam engine holds 40 coal and burns one every 20 s at full load; a Scriptorium holds 20 of each pack
-const BENCH_BUF=12, BENCH_OUT=20; // a bench holds parts for 12 crafts and 20 finished pieces
+const BENCH_BUF=12, BENCH_OUT=20, HAND_CRAFTS=3; // a bench holds parts for 12 crafts and 20 finished pieces; by hand you can load parts for 3
 function accept(e,item){
   switch(e.type){
-    case 'belt': case 'lift': {
+    case 'belt': case 'lift': case 'splitter': {
       const its=e.items;
       if(its.length>=4||(its.length&&its[its.length-1].p<GAP)) return false;
       its.push({item,p:0}); return true;
@@ -1231,7 +1233,7 @@ let jamT=-99, passT=-999; const storeSaid={};
 const machineName=t=>t.type==='core'?'Great Forge':(IT[t.type]?IT[t.type].n:t.type);
 function canEver(t,item){
   switch(t.type){
-    case 'belt': case 'lift': case 'chest': case 'core': case 'assembler': return true;
+    case 'belt': case 'lift': case 'splitter': case 'chest': case 'core': case 'assembler': return true;
     case 'furnace': return item==='coal'||(!!SMELT[item]&&item!==HEAVY);
     case 'drill': return item==='coal';
     case 'generator': return item==='coal'||item==='water';
@@ -1300,6 +1302,22 @@ function tickEnt(e,dt){
             if(S.time-jamT>45){jamT=S.time;toast('A '+(e.type==='belt'?'belt':'lift')+' is jammed: the '+e.jam+'. Point it at a belt, chest, bench or the machine that uses it.',true);}}
         } else {e.blk=0;e.jam=null;}
       } else if(!its.length){e.blk=0;e.jam=null;}
+      break;
+    }
+    case 'splitter': { // a belt with two ways out: straight on, and up into whatever stands directly above it
+      const v=1.8*(has('fast_belts')?1.6:1), its=e.items;
+      for(let k=0;k<its.length;k++){const lim=k===0?1:its[k-1].p-GAP; if(lim>its[k].p) its[k].p=Math.min(its[k].p+v*dt,lim);}
+      if(its.length&&its[0].p>=1){
+        let a=entAt(e.x+e.dir,e.y); if(a&&a.type==='airlock') a=throughLock(a,e.dir);
+        const b=entAt(e.x,e.y-1), ways=e.alt?[b,a]:[a,b]; let sent=false;
+        for(const t of ways) if(t&&(accept(t,its[0].item)||passBench(t,its[0].item))){its.shift();e.alt=t===a?1:0;e.blk=0;e.jam=null;sent=true;break;}
+        if(!sent){ const live=ways.filter(Boolean);
+          if(live.length&&live.every(t=>!canEver(t,its[0].item))){e.blk=(e.blk||0)+dt;
+            if(e.blk>5){e.jam=machineName(live[0])+' will not take '+IT[its[0].item].n.toLowerCase();
+              if(S.time-jamT>45){jamT=S.time;toast('A splitter is jammed: the '+e.jam+'. Point it at a belt, chest, bench or the machine that uses it.',true);}}
+          } else {e.blk=0;e.jam=null;} }
+      } else if(!its.length){e.blk=0;e.jam=null;}
+      e.st=!entAt(e.x,e.y-1)?'Nothing above it: put a Lift (going up) or a Belt on top to take the other half':'';
       break;
     }
     case 'drill': case 'edrill': {
@@ -1670,8 +1688,11 @@ function insert(e,fill){
   const tryId=id=>{const lim=id==='coal'&&!fill?SCOOP:50;let n=0;while(have(id)&&n<lim&&accept(e,id)){takeInv(id,1);n++;}return n;};
   if(e.type==='assembler'){ // one press loads every part the recipe uses
     const r=ASM[e.r], got=[], lack=[]; let full=true;
-    for(const k in r.in){const n=tryId(k);if(n)got.push(n+' '+IT[k].n.toLowerCase());if((e.buf[k]||0)<r.in[k]*BENCH_BUF)full=false;if(!n&&!have(k)&&(e.buf[k]||0)<r.in[k])lack.push(IT[k].n.toLowerCase());}
-    toast(got.length?'Loaded '+got.join(', ')+(lack.length?'. Still needs '+lack.join(', '):''):full?'The bench is full':lack.length?'You carry no '+lack.join(' or ')+' for this recipe':'The bench has room, but you carry none of its parts');
+    // by hand the bench takes parts for HAND_CRAFTS crafts and no more: a belt, lift, splitter or pump fills it to the brim
+    const handId=k=>{const cap=r.in[k]*HAND_CRAFTS;let n=0;while(have(k)&&(e.buf[k]||0)<cap&&accept(e,k)){takeInv(k,1);n++;}return n;};
+    for(const k in r.in){const n=handId(k);if(n)got.push(n+' '+IT[k].n.toLowerCase());if((e.buf[k]||0)<r.in[k]*HAND_CRAFTS)full=false;if(!n&&!have(k)&&(e.buf[k]||0)<r.in[k])lack.push(IT[k].n.toLowerCase());}
+    if(got.length&&(S.handTold=(S.handTold||0)+1)<=3) got[got.length-1]+=' · by hand a bench takes parts for '+HAND_CRAFTS+' crafts; a belt that runs into it keeps it full';
+    toast(got.length?'Loaded '+got.join(', ')+(lack.length?'. Still needs '+lack.join(', '):''):full?'The bench holds all you can load by hand (parts for '+HAND_CRAFTS+' crafts). A belt, lift or pump that runs into it keeps it full by itself':lack.length?'You carry no '+lack.join(' or ')+' for this recipe':'The bench has room, but you carry none of its parts');
     return;
   }
   const sel=S.hotbar[S.sel];
@@ -1893,7 +1914,7 @@ function toast(msg,big){
     if(/^Crafted/.test(m)) sfx('craft'); else if(/^Delivered/.test(m)) sfx('deliver'); else if(/^(Inserted|Loaded)/.test(m)) sfx('load');
     else if(/^(\+|Took)/.test(m)) sfx('pick'); else if(/^Research complete/.test(m)) sfx('research');
     else if(/jammed|passed out|has burnt its last|boiled dry|used up its vein/.test(m)) sfx('warn');
-    else if(/^(Too far|Something is in the way|It will not|Point at a machine|Nothing to take|You carry no|The bench is full)/.test(m)) sfx('no'); }
+    else if(/^(Too far|Something is in the way|It will not|Point at a machine|Nothing to take|You carry no|The bench is full|The bench holds)/.test(m)) sfx('no'); }
   const d=document.createElement('div'); d.className='toast'+(big?' big':''); d.textContent=msg;
   toastEl.appendChild(d); while(toastEl.children.length>5) toastEl.firstChild.remove();
   setTimeout(()=>d.remove(),big?6000:2600);
@@ -1987,6 +2008,18 @@ function drawEnt(g,type,dir,px,py,s,t,e,icon){
       g.fillStyle='#b9772f';
       for(let k=0;k<3;k++){const x=mod(k*5.34+t*1.8*16*dir,16);if(x<14.5)g.fillRect(px+x*u,py+12*u,1.5*u,2*u);}
       if(icon){g.fillStyle='#f2a03d';g.beginPath();g.moveTo(px+12*u,py+4*u);g.lineTo(px+7*u,py+1*u);g.lineTo(px+7*u,py+7*u);g.fill();g.fillRect(px+3*u,py+3*u,4*u,2*u);}
+      break;}
+    case 'splitter':{
+      g.fillStyle='#262a31';g.fillRect(px,py+10*u,s,6*u);
+      g.fillStyle='#4b525d';g.fillRect(px,py+10*u,s,1.5*u);
+      g.fillStyle='#1b1e23';g.fillRect(px,py+15*u,s,u);
+      g.fillStyle='#b9772f';
+      for(let k=0;k<3;k++){const x=mod(k*5.34+t*1.8*16*dir,16);if(x<14.5)g.fillRect(px+x*u,py+12*u,1.5*u,2*u);}
+      // a brass fork: one prong on, one prong up
+      g.fillStyle='#d6b04e';g.fillRect(px+7*u,py+2*u,2*u,8*u);
+      g.beginPath();g.moveTo(px+8*u,py);g.lineTo(px+4.5*u,py+3.5*u);g.lineTo(px+11.5*u,py+3.5*u);g.fill();
+      g.fillRect(px+(dir>0?8:3)*u,py+6*u,5*u,2*u);
+      g.beginPath();g.moveTo(px+(dir>0?15.5:.5)*u,py+7*u);g.lineTo(px+(dir>0?12:4)*u,py+4.5*u);g.lineTo(px+(dir>0?12:4)*u,py+9.5*u);g.fill();
       break;}
     case 'lift':{
       g.fillStyle='rgba(20,23,28,.6)';g.fillRect(px+2*u,py,12*u,s);
@@ -2353,7 +2386,7 @@ function render(){
       const s=T*.5;
       for(const it of e.items){
         let ix,iy;
-        if(e.type==='belt'){ix=px+(e.dir>0?it.p:1-it.p)*T-s/2;iy=py+T*.62-s/2-2;}
+        if(e.type!=='lift'){ix=px+(e.dir>0?it.p:1-it.p)*T-s/2;iy=py+T*.62-s/2-2;}
         else{ix=px+T/2-s/2;iy=py+(e.dir<0?1-it.p:it.p)*T-s/2;}
         g.drawImage(ICON[it.item+'_c'],ix,iy,s,s);
       }
@@ -2532,7 +2565,7 @@ function buildHotbar(){
     rot.innerHTML=`Spark pylon · powers machines in its shaded area, links to pylons within <b>${POLE_LINK}</b> tiles`;
   } else if(it&&it.ent&&!NODIR.has(it.ent)){
     const d=it.ent==='lift'?(S.lrot<0?'up':'down'):(S.rot>0?'right':'left');
-    rot.innerHTML=`${it.n} ${it.ent==='belt'||it.ent==='lift'?'moves items':'outputs'} <b>${d}</b> · R to rotate`;
+    rot.innerHTML=`${it.n} ${it.ent==='belt'||it.ent==='lift'||it.ent==='splitter'?'moves items':'outputs'} <b>${d}</b> · R to rotate`;
   } else rot.textContent=it?it.n:'';
 }
 // has the dwarf seen the Lodestone pocket yet: any of its vein, or the cave just above it
@@ -2588,7 +2621,7 @@ function nextHint(){
   // --- what moves the current stage forward comes before the optional systems ---
   if(!types.has('motecoil')) return '<b>Spark motes</b> swarm the blue <b>stormcrystal</b> west of the Forge. Place a Mote coil (6) on top of it and a Spark pylon (7) beside it to catch their power.';
   if(S.goal===1&&!types.has('assembler')) return '<b>Next:</b> craft a <b>Clockwork bench</b> (Tab). Gears take 2 iron plates and rune circuits take 1 iron and 2 copper; you can craft both by hand, but a bench makes them for you. Put it inside a pylon\'s shaded area.';
-  if(S.goal===1&&!((S.delivered.gear||0)>=10)) return '<b>Automate it:</b> a Clockwork bench at the <b>end of a belt, right beside the Great Forge</b>, is fed plates by the belt and pushes what it makes straight into the Forge. <b>Q</b> on a bench picks what it makes; <b>F</b> loads it by hand.';
+  if(S.goal===1&&!((S.delivered.gear||0)>=10)) return '<b>Automate it:</b> a Clockwork bench at the <b>end of a belt, right beside the Great Forge</b>, is fed plates by the belt and pushes what it makes straight into the Forge. <b>Q</b> on a bench picks what it makes; <b>F</b> loads it by hand, but only parts for 3 crafts at a time. A <b>Splitter</b> (Tab) shares one belt between two benches: every other item goes up into a Lift placed on top of it.';
   if(S.goal===2&&!((S.delivered.cell||0)>0)) return '<b>Rune cores</b> take 2 rune circuits, 2 gears and 2 brick, and only a Clockwork bench can make them: press <b>Q</b> on a bench until it shows Rune core. Brick comes from smelting <b>stone</b> in a Smelter. The Forge takes Rune cores only from a machine: point the bench\'s arrow at the Forge, or at a belt that ends there.';
   // --- stages 4 to 10: one hint per stage, walking through the system that stage is about ---
   if(S.goal===3){
@@ -2737,6 +2770,7 @@ function updateTip(){
       case 'monitor': h=`<div class="t">Gas monitor</div><div class="s">${e.st||''}</div>${e.room?roomLines(e.room):''}<div class="m">${netLine(e)}</div>`;break;
       case 'planter': h=`<div class="t">Glowmoss planter</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(2)} · photosynthesis: CO₂ + water + light → oxygen</div><div class="m">F insert water casks</div>`;break;
       case 'belt': h=`<div class="t">Belt → ${dirW}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
+      case 'splitter': h=`<div class="t">Splitter → ${dirW} and ↑ up</div>${e.st?`<div class="s">${e.st}</div>`:''}<div class="m">${e.items.length} item(s) · E take</div><div class="m">Every other item goes up; if one way is full, all take the other</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
       case 'lift': h=`<div class="t">Lift ${e.dir<0?'↑ up':'↓ down'}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
       case 'pole': case 'generator': case 'gasgen': {
         const nm={pole:'Spark pylon',generator:'Steam engine',gasgen:'Gas engine'}[e.type];
@@ -2812,6 +2846,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.14.0',date:'2026-12-25',notes:[
+    "New machine, the Splitter (2 iron plates, 2 gears): a belt with two ways out. Every other item goes straight on and the rest go up into the Belt or Lift on top of it, so one line can feed two benches. If one way is full, everything takes the other.",
+    "Benches are now meant to be fed by belt: F loads parts for only 3 crafts at a time. A belt, lift, splitter or pump that runs into a bench still fills it to the brim (12 crafts) and keeps it running without you.",
+    "The stage 2 hint explains the Splitter and the new hand-loading limit.",
+    "One press of F can no longer empty your whole pack into a bench.",
+  ]},
   {v:'0.13.0',date:'2026-12-25',notes:[
     "Music: a slow, quiet underground score, made by the game itself with no files. N or the Music button (title screen and Pack) turns it off; M still turns all sound off.",
     "More stages ask for a working line: the Forge now takes Rune cores (stage 3), Tempered frames (stage 6) and Frost coils (stage 9) only from a machine, as it already does with gears, Storm cells and hearts. Point the bench's arrow at the Forge or at a belt that ends there. The stage hints say so.",

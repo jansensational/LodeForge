@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.14.0 · 25 Dec 2026
+
+- New machine, the Splitter (2 iron plates, 2 gears): a belt with two ways out. Every other item goes straight on and the rest go up into the Belt or Lift on top of it, so one line can feed two benches. If one way is full, everything takes the other.
+- Benches are now meant to be fed by belt: F loads parts for only 3 crafts at a time. A belt, lift, splitter or pump that runs into a bench still fills it to the brim (12 crafts) and keeps it running without you.
+- The stage 2 hint explains the Splitter and the new hand-loading limit.
+- One press of F can no longer empty your whole pack into a bench.
+
 ## v0.13.0 · 25 Dec 2026
 
 - Music: a slow, quiet underground score, made by the game itself with no files. N or the Music button (title screen and Pack) turns it off; M still turns all sound off.

@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.13.0 · 25 Dec 2026
+
+- Music: a slow, quiet underground score, made by the game itself with no files. N or the Music button (title screen and Pack) turns it off; M still turns all sound off.
+- More stages ask for a working line: the Forge now takes Rune cores (stage 3), Tempered frames (stage 6) and Frost coils (stage 9) only from a machine, as it already does with gears, Storm cells and hearts. Point the bench's arrow at the Forge or at a belt that ends there. The stage hints say so.
+- The leak finder now finds two separate gaps and tells you where both are. Before, it went quiet as soon as a room had more than one hole.
+- The leak finder now works in large rooms, up to about 1500 tiles, and reads the room nearest-first so the space beyond a leak does not crowd it out.
+- When a room has three or more gaps, the Gas monitor now says so instead of saying nothing.
+- A Steam engine that runs dry says so once, not every few seconds.
+
 ## v0.12.4 · 25 Dec 2026
 
 - The Great Forge's flue now draws along the whole hall, not only beside the Forge: any open space joined to it that rises above 1.3 bar bleeds off, CO₂ fastest. A hall pumped up to 2 bar settles to about 1.4 in a few minutes. Sealed rooms keep their pressure.

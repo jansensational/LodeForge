@@ -202,6 +202,7 @@ button.ver:hover{color:var(--text)}
     <div class="row"><span>Recipe · pump gas</span><kbd>Q</kbd></div>
     <div class="row"><span>Pack &amp; crafting</span><kbd>Tab / C</kbd></div>
     <div class="row"><span>Sound on · off</span><kbd>M</kbd></div>
+    <div class="row"><span>Music on · off</span><kbd>N</kbd></div>
     <div class="row"><span>Research</span><kbd>T</kbd></div>
     <div class="row"><span>Gas / heat view</span><kbd>G</kbd></div>
     <div class="row"><span>Drop off catwalk</span><kbd>S</kbd></div>
@@ -244,7 +245,7 @@ button.ver:hover{color:var(--text)}
     <h1>Lodeforge</h1>
     <p class="lead">Dig ore, smelt it, and keep your fires breathing. Ten works wake the Great Forge.</p>
     <p class="small" id="titleState"></p>
-    <div class="btns"><button id="titleGo">Begin</button><button class="ghost" id="titleNew" hidden>New world</button><button class="ghost" id="titleSnd">Sound: on</button></div>
+    <div class="btns"><button id="titleGo">Begin</button><button class="ghost" id="titleNew" hidden>New world</button><button class="ghost" id="titleSnd">Sound: on</button><button class="ghost" id="titleMus">Music: on</button></div>
     <div class="keys small"><span><kbd>A D</kbd> move</span><span><kbd>Space</kbd> jump</span><span><kbd>Left mouse</kbd> dig</span><span><kbd>Right mouse</kbd> place</span><span><kbd>Tab</kbd> pack</span><span><kbd>T</kbd> research</span></div>
     <p class="small"><span id="titleVer"></span> · Your world saves in this browser by itself. Press <kbd>Enter</kbd> to play.</p>
   </div>
@@ -255,7 +256,7 @@ button.ver:hover{color:var(--text)}
   <div class="card" role="dialog" aria-label="Pack and crafting">
     <div class="head">
       <div><div class="eyebrow">Pack <span class="ver" id="verPack"></span></div><div class="small">Click an item to put it in the selected hotbar slot.</div></div>
-      <div id="danger"><button class="ghost" id="sndBtn">Sound: on</button><button class="ghost" id="fbBtn">Feedback</button><button class="ghost" id="newsBtn">What’s new</button><button class="ghost" id="newWorld">New world</button><button class="ghost" id="closePack">Close · Tab</button></div>
+      <div id="danger"><button class="ghost" id="sndBtn">Sound: on</button><button class="ghost" id="musBtn">Music: on</button><button class="ghost" id="fbBtn">Feedback</button><button class="ghost" id="newsBtn">What’s new</button><button class="ghost" id="newWorld">New world</button><button class="ghost" id="closePack">Close · Tab</button></div>
     </div>
     <div id="worldFile">
       <span class="eyebrow">World file</span>
@@ -973,8 +974,8 @@ const MON_MAX=2400, MON_RX=50, MON_RY=28;
 let mon=null, monT=0, monCells=new Map(); // monCells: each powered monitor's own set of tiles
 function scanRoom(e){
   const sx=e.x, sy=e.y, start=sy*WW+sx, q=[start], vis=new Set(q), r={cnt:0,o:0,n:0,c:0,m:0,h:0,s:0,w:0,ok:0,open:false,pmax:0,tox:0,crush:0,co2:0,P:0,ta:0,tn:0,tmax:-99,hot:0};
-  while(q.length){
-    const i=q.pop();
+  for(let qi=0;qi<q.length;qi++){ // nearest tiles first, so a big room is read before the space beyond its leak
+    const i=q[qi];
     r.cnt++; r.o+=S.go[i]; r.n+=S.gn[i]; r.c+=S.gc[i]; r.m+=S.gm[i]; r.h+=S.gh[i]; r.s+=S.gs[i]; r.w+=S.wa[i]; if(breathable(i)) r.ok++;
     if(S.wa[i]<.5){const P=pres(i); r.P+=P; if(P>r.pmax)r.pmax=P; if(pp(S.go,i)>=O2_TOXIC)r.tox++; if(P>=P_CRUSH)r.crush++; if(pp(S.gc,i)>=CO2_TOXIC)r.co2++;
       const T=S.tk[i]; r.ta+=T; r.tn++; if(T>r.tmax)r.tmax=T; if(T>=T_HOT)r.hot++;}
@@ -993,14 +994,14 @@ function scanRoom(e){
   if(r.open){ if(!(S.time-(e.leakT||-9)<3)){e.leakT=S.time;e.leak=findLeak(sx,sy,vis);} r.leak=e.leak; } else e.leak=null;
   e.room=r; monCells.set(e,vis);
 }
-// Would the monitor's room be sealed with these tiles blocked? A small flood: it gives up at 500 tiles or 20 tiles out.
+// Would the monitor's room be sealed with these tiles blocked? A small flood: it gives up at 1500 tiles or 40 tiles out.
 function sealedWithout(sx,sy,a,b){
   const start=sy*WW+sx, q=[start], vis=new Set(q);
   while(q.length){
     const i=q.pop();
     for(const j of [i-1,i+1,i-WW,i+WW]){
       if(j===a||j===b||vis.has(j)||SOL[S.tiles[j]]) continue;
-      if(Math.abs(j%WW-sx)>20||Math.abs(((j/WW)|0)-sy)>14||vis.size>=500) return 0;
+      if(Math.abs(j%WW-sx)>40||Math.abs(((j/WW)|0)-sy)>24||vis.size>=1500) return 0;
       vis.add(j); q.push(j);
     }
   }
@@ -1009,16 +1010,22 @@ function sealedWithout(sx,sy,a,b){
 // The single tile (or pair of neighbouring tiles) that, once blocked, leaves the monitor in a sealed room.
 function findLeak(sx,sy,vis){
   const start=sy*WW+sx, cand=[];
-  for(const i of vis){ if(i===start||S.tiles[i]===AIRLOCKO) continue; const dx=i%WW-sx, dy=((i/WW)|0)-sy; if(Math.abs(dx)<=14&&Math.abs(dy)<=10) cand.push({i,dx,dy,d:Math.abs(dx)+Math.abs(dy)}); }
-  cand.sort((a,b)=>a.d-b.d); if(cand.length>70) cand.length=70;
+  for(const i of vis){ if(i===start||S.tiles[i]===AIRLOCKO) continue; const dx=i%WW-sx, dy=((i/WW)|0)-sy; if(Math.abs(dx)<=40&&Math.abs(dy)<=24) cand.push({i,dx,dy,d:Math.abs(dx)+Math.abs(dy)}); }
+  cand.sort((a,b)=>a.d-b.d);
   // only a tile standing in a line of blocks is a hole in a wall: solid on both sides of it, or above and below
   const T=i=>SOL[S.tiles[i]];
   // of the plugs that work, the right one leaves the biggest room: a plug in the middle of the room would only wall the monitor in
   let best=null, bn=0;
-  for(const c of cand) if((T(c.i-1)&&T(c.i+1))||(T(c.i-WW)&&T(c.i+WW))){const n=sealedWithout(sx,sy,c.i,-1);if(n>bn){bn=n;best={dx:c.dx,dy:c.dy,t:S.tiles[c.i],n:1};}}
+  const holes=cand.filter(c=>(T(c.i-1)&&T(c.i+1))||(T(c.i-WW)&&T(c.i+WW))); if(holes.length>60) holes.length=60;
+  for(const c of holes){const n=sealedWithout(sx,sy,c.i,-1);if(n>bn){bn=n;best={dx:c.dx,dy:c.dy,t:S.tiles[c.i],n:1};}}
   if(best) return best;
   const set=new Set(cand.map(c=>c.i));
   for(const c of cand) for(const [o,tall] of [[WW,true],[1,false]]) if(set.has(c.i+o)&&T(c.i-o)&&T(c.i+2*o)){const n=sealedWithout(sx,sy,c.i,c.i+o);if(n>bn){bn=n;best={dx:c.dx,dy:c.dy,t:S.tiles[c.i],n:2,tall};}}
+  if(best) return best;
+  // two separate holes: try every pair of the nearest holes in a wall
+  const hn=Math.min(14,holes.length);
+  for(let a=0;a<hn;a++)for(let b=a+1;b<hn;b++){const n=sealedWithout(sx,sy,holes[a].i,holes[b].i);
+    if(n>bn){bn=n;best={dx:holes[a].dx,dy:holes[a].dy,t:S.tiles[holes[a].i],n:1,more:{dx:holes[b].dx,dy:holes[b].dy}};}}
   return best;
 }
 // A Lodestone heart sets only in a forging room: sealed, read by a powered Gas monitor, and filled with nitrogen
@@ -1028,10 +1035,12 @@ const ROOM_P=2, ROOM_N=.85;
 function leakClue(r){
   if(!r||!r.open) return '';
   if(r.leak){const l=r.leak, w=[l.dx?Math.abs(l.dx)+(l.dx<0?' left':' right'):'',l.dy?Math.abs(l.dy)+(l.dy<0?' up':' down'):''].filter(Boolean).join(' and '), at=(w?w+' from':'at')+' the monitor';
+    if(l.more){const m=l.more, w2=[m.dx?Math.abs(m.dx)+(m.dx<0?' left':' right'):'',m.dy?Math.abs(m.dy)+(m.dy<0?' up':' down'):''].filter(Boolean).join(' and ');
+      return 'The air gets out through two gaps: one '+at+', and one '+(w2?w2+' from':'at')+' the monitor. Put a block, a Stone door or a Rune airlock in each';}
     if(l.n===2) return 'The air gets out through a gap two tiles '+(l.tall?'tall':'wide')+', starting '+at+'. Fill it with blocks, Stone doors or Rune airlocks';
     if(l.t!==AIR) return 'The air gets out through a '+TP[l.t].n.toLowerCase()+' '+at+': plants do not hold air. Dig it out and put a block there';
     return 'The air gets out through a gap '+at+'. Put a block, a Stone door or a Rune airlock there';}
-  if(!r.soft) return '';
+  if(!r.soft) return 'The monitor cannot trace the leak: the room has three or more gaps, or is too large. Check the walls, floor and ceiling block by block';
   const s=r.soft, w=[s.dx?Math.abs(s.dx)+(s.dx<0?' left':' right'):'',s.dy?Math.abs(s.dy)+(s.dy<0?' up':' down'):''].filter(Boolean).join(' and ');
   return 'Air passes through plants: a '+TP[s.t].n.toLowerCase()+' stands in a gap '+(w?w+' from':'at')+' the monitor. Dig it out and put a block there';
 }
@@ -1639,6 +1648,8 @@ function insert(e,fill){
   if(e.type==='core'){
     const g=GOALS[S.goal]; if(!g){toast('The Forge is complete.');return;}
     if(S.goal===1&&(have('gear')||have('circuit'))){toast('The Forge wants to see motion: in this stage it takes gears and rune circuits only from a machine. Stand a Clockwork bench beside the Forge with its arrow pointing in, or end a belt at the Forge.',true);return;}
+    { const mo={2:'cell',5:'frame',8:'frostcoil'}[S.goal];
+      if(mo&&have(mo)&&(S.delivered[mo]||0)<g.need[mo]){toast('In this stage the Forge takes '+IT[mo].n.toLowerCase()+'s only from a machine: point the Clockwork bench\'s arrow at the Forge, or at a belt that ends there. Keep the ones you carry: a later work needs them.',true);return;} }
     if(S.goal===6&&have('stormcell')){toast('Storm cells lose their charge in the hand: the Forge takes them only from a belt. Point the bench in your sealed room at a belt that runs into a Rune airlock, and carry the line on from its far side to the Forge.',true);return;}
     if(S.goal===9&&have('heart')){toast('A Lodestone heart must not be jolted: the Forge takes it only from a belt. Point the forging bench at a belt that runs into a Rune airlock, and carry the line on from its far side to the Forge.',true);return;}
     let total=0;
@@ -1825,6 +1836,32 @@ function hiss(d,vol,freq,delay){
   src.buffer=b; f.type='lowpass'; f.frequency.value=freq||900; g.gain.value=vol||.2;
   src.connect(f); f.connect(g); g.connect(sndGain); src.start(a.currentTime+(delay||0));
 }
+// Music: slow and sparse, made on the spot like the sounds. A low drone that changes every twelve seconds, and a few
+// soft notes from a five-note minor scale that wander up and down. N or the Music button turns it off.
+let musOn=true, musGain=null, musNext=0, musStep=0, musDeg=3;
+try{musOn=localStorage.getItem('lodeforge-music')!=='0';}catch(err){}
+const MUS_SCALE=[146.83,174.61,196,220,261.63,293.66,349.23,392,440], MUS_ROOT=[73.42,73.42,65.41,87.31];
+function musNote(a,f,t,d,vol,type){
+  const o=a.createOscillator(), g=a.createGain(); o.type=type; o.frequency.value=f;
+  g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(vol,t+d*.25); g.gain.exponentialRampToValueAtTime(.0005,t+d);
+  o.connect(g); g.connect(musGain); o.start(t); o.stop(t+d+.05);
+}
+function musicTick(){
+  if(!musOn||!sndOn) return; const a=audio(); if(!a) return;
+  if(!musGain){musGain=a.createGain();musGain.gain.value=.6;musGain.connect(sndGain);}
+  if(musNext<a.currentTime) musNext=a.currentTime+.2;
+  while(musNext<a.currentTime+1.6){ const t=musNext, beat=musStep%8;
+    if(beat===0){const r=MUS_ROOT[(musStep/8|0)%4]; musNote(a,r,t,13,.05,'sine'); musNote(a,r*1.5,t,13,.028,'sine'); musNote(a,r*2.005,t,13,.014,'triangle');}
+    if(Math.random()<(beat%4===0?.75:.4)){ musDeg=Math.max(0,Math.min(MUS_SCALE.length-1,musDeg+[-2,-1,-1,1,1,2][Math.random()*6|0]));
+      musNote(a,MUS_SCALE[musDeg],t,3.2,.035,'triangle'); if(Math.random()<.25) musNote(a,MUS_SCALE[musDeg]*2,t+.02,2.4,.012,'sine'); }
+    musStep++; musNext+=1.5; }
+}
+setInterval(musicTick,400);
+function setMusic(on){
+  musOn=on; try{localStorage.setItem('lodeforge-music',on?'1':'0');}catch(err){}
+  if(musGain&&AC) musGain.gain.setTargetAtTime(on?.6:0,AC.currentTime,.25);
+  for(const id of ['musBtn','titleMus']){const b=$(id);if(b)b.textContent='Music: '+(on?'on':'off');}
+}
 const sfxT={}, SFX_GAP={dig:170,warn:1500,load:90,pick:90,craft:70};
 function sfx(k){
   if(!sndOn) return;
@@ -1847,6 +1884,7 @@ function sfx(k){
 }
 function setSound(on){
   sndOn=on; try{localStorage.setItem('lodeforge-sound',on?'1':'0');}catch(err){}
+  if(sndGain&&AC) sndGain.gain.setTargetAtTime(on?.5:0,AC.currentTime,.1);
   for(const id of ['sndBtn','titleSnd']){const b=$(id);if(b)b.textContent='Sound: '+(on?'on':'off');}
   if(on) sfx('craft');
 }
@@ -2551,7 +2589,7 @@ function nextHint(){
   if(!types.has('motecoil')) return '<b>Spark motes</b> swarm the blue <b>stormcrystal</b> west of the Forge. Place a Mote coil (6) on top of it and a Spark pylon (7) beside it to catch their power.';
   if(S.goal===1&&!types.has('assembler')) return '<b>Next:</b> craft a <b>Clockwork bench</b> (Tab). Gears take 2 iron plates and rune circuits take 1 iron and 2 copper; you can craft both by hand, but a bench makes them for you. Put it inside a pylon\'s shaded area.';
   if(S.goal===1&&!((S.delivered.gear||0)>=10)) return '<b>Automate it:</b> a Clockwork bench at the <b>end of a belt, right beside the Great Forge</b>, is fed plates by the belt and pushes what it makes straight into the Forge. <b>Q</b> on a bench picks what it makes; <b>F</b> loads it by hand.';
-  if(S.goal===2&&!((S.delivered.cell||0)>0)) return '<b>Rune cores</b> take 2 rune circuits, 2 gears and 2 brick, and only a Clockwork bench can make them: press <b>Q</b> on a bench until it shows Rune core. Brick comes from smelting <b>stone</b> in a Smelter.';
+  if(S.goal===2&&!((S.delivered.cell||0)>0)) return '<b>Rune cores</b> take 2 rune circuits, 2 gears and 2 brick, and only a Clockwork bench can make them: press <b>Q</b> on a bench until it shows Rune core. Brick comes from smelting <b>stone</b> in a Smelter. The Forge takes Rune cores only from a machine: point the bench\'s arrow at the Forge, or at a belt that ends there.';
   // --- stages 4 to 10: one hint per stage, walking through the system that stage is about ---
   if(S.goal===3){
     if(!types.has('lab')) return '<b>Letters:</b> build a <b>Scriptorium</b> (Tab) inside a pylon\'s area. It turns Delver notes into research. Delver notes take 1 copper plate and 1 gear, by hand or on a bench.';
@@ -2564,7 +2602,7 @@ function nextHint(){
     if(!types.has('still')) return '<b>Hydrogen:</b> craft a <b>Galvanic still</b> and stand it in the pool east of the copper, inside a pylon\'s area. It needs 40 kW.';
     return '<b>Hydrogen rises</b> and thins out fast. Place a Gas pump set to hydrogen (<b>Q</b>) <b>directly above the Galvanic still</b> to catch it as it leaves. One water cask makes about one canister. The pool is small and a still drinks it in a quarter of an hour: before it runs low, put a drill on the <b>aquifer rock</b> in the floor just west of the Forge, which brings up water casks without end, and feed them to the still with <b>F</b>. <b>E</b> takes canisters from a pump; a pump also pushes them into a belt or chest its arrow points at.';
   }
-  if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. Tempering needs a full <b>80 kW</b> at the bench, more than three Mote coils give: craft a <b>Steam engine</b> (Tab), put it inside a pylon\'s area, and load coal (<b>Shift+F</b>) and water casks (<b>F</b>). A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself.';
+  if(S.goal===5) return '<b>Tempered frames</b> take 4 iron plates, 2 brick and 1 oxygen canister, and only a Clockwork bench makes them: press <b>Q</b> on a bench until it shows Tempered frame. Tempering needs a full <b>80 kW</b> at the bench, more than three Mote coils give: craft a <b>Steam engine</b> (Tab), put it inside a pylon\'s area, and load coal (<b>Shift+F</b>) and water casks (<b>F</b>). A Gas pump whose arrow points at the bench, or one placed directly above it, feeds it canisters by itself. The Forge takes frames only from a machine: point the bench\'s arrow at the Forge, or at a belt that ends there.';
   if(S.goal===6){
     const sb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='stormcell');
     if(!sb.length||sb.every(b=>forgeRoom(b,'still')))
@@ -2573,7 +2611,7 @@ function nextHint(){
   }
   if(S.goal===7) return '<b>Vents:</b> a <b>Vent cap</b> on top of a natural vent draws out far more than it would spill and bottles it: two canisters per eruption from the <b>Carbon vent</b> at the west end of the hall. Methane drifts in from the <b>Methane vent</b> 80 blocks down the east tunnel: if your air line shows CH₄, a Gas pump set to methane bottles it right here; if not, cap the vent itself. Neither gas can be breathed.';
   if(S.goal===8){const lh=lodeHint();if(lh)return lh;
-    return '<b>Frost coils</b> take 3 copper plates, 2 water casks, 1 nitrogen canister and 1 Lodestone ingot on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end. <b>E</b> on the Forge takes the ingots it has smelted.';}
+    return '<b>Frost coils</b> take 3 copper plates, 2 water casks, 1 nitrogen canister and 1 Lodestone ingot on a Clockwork bench (<b>Q</b>). A Gas pump set to <b>water</b> beside the pool fills casks; one set to <b>nitrogen</b> works anywhere, since most of the air is nitrogen. If the pool runs low, a drill on <b>aquifer rock</b> brings up water casks without end. <b>E</b> on the Forge takes the ingots it has smelted. The Forge takes Frost coils only from a machine: point the bench\'s arrow at the Forge, or at a belt that ends there.';}
   if(S.goal===9){
     {const lh=lodeHint();if(lh)return lh;}
     const hb=[...S.ents.values()].filter(e=>e.type==='assembler'&&ASM[e.r].out==='heart');
@@ -2774,6 +2812,14 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.13.0',date:'2026-12-25',notes:[
+    "Music: a slow, quiet underground score, made by the game itself with no files. N or the Music button (title screen and Pack) turns it off; M still turns all sound off.",
+    "More stages ask for a working line: the Forge now takes Rune cores (stage 3), Tempered frames (stage 6) and Frost coils (stage 9) only from a machine, as it already does with gears, Storm cells and hearts. Point the bench's arrow at the Forge or at a belt that ends there. The stage hints say so.",
+    "The leak finder now finds two separate gaps and tells you where both are. Before, it went quiet as soon as a room had more than one hole.",
+    "The leak finder now works in large rooms, up to about 1500 tiles, and reads the room nearest-first so the space beyond a leak does not crowd it out.",
+    "When a room has three or more gaps, the Gas monitor now says so instead of saying nothing.",
+    "A Steam engine that runs dry says so once, not every few seconds.",
+  ]},
   {v:'0.12.4',date:'2026-12-25',notes:[
     "The Great Forge's flue now draws along the whole hall, not only beside the Forge: any open space joined to it that rises above 1.3 bar bleeds off, CO₂ fastest. A hall pumped up to 2 bar settles to about 1.4 in a few minutes. Sealed rooms keep their pressure.",
     "A full Vent cap now holds its vent shut instead of letting it spill into the cave.",
@@ -3065,7 +3111,7 @@ function setTitle(open,hadSave){
     const m=Math.round(S.time/60);
     $('titleState').textContent=hadSave?(S.won?'Your Forge is awake':'Stage '+Math.min(S.goal+1,GOALS.length)+' of '+GOALS.length)+' · '+m+' minute'+(m===1?'':'s')+' underground':'A new hold waits to be delved.';
     $('titleVer').textContent='v'+BUILD.version;
-    setSound(sndOn);
+    setSound(sndOn); setMusic(musOn);
   } else { keys.clear(); if(afterTitle){const f=afterTitle;afterTitle=null;f();} }
 }
 function fmtDate(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});}
@@ -3269,6 +3315,7 @@ function onKey(e,down){
   if(e.code==='Escape'){setPack(false);setResearch(false);setNews(false);setFb(false);$('win').hidden=true;return;}
   if(newsOpen) return;
   if(e.code==='KeyM'){setSound(!sndOn);toast('Sound '+(sndOn?'on':'off'));return;}
+  if(e.code==='KeyN'){setMusic(!musOn);toast('Music '+(musOn?'on':'off'));return;}
   if(e.code==='KeyG'){gasView=(gasView+1)%3;$('legend').hidden=gasView!==1;$('heatLegend').hidden=gasView!==2;
     const reach=has('monitors')?'you see air near you and in rooms with a powered Gas monitor':'you can only sense air within 2 tiles. Research Gas monitors (T) to read whole rooms';
     toast(gasView===0?'Gas view off':gasView===1?'Gas view: '+reach:'Heat view (G again to turn off): '+reach);return;}
@@ -3310,6 +3357,7 @@ function bindEvents(){
   $('pack').addEventListener('mousedown',e=>{if(e.target.id==='pack')setPack(false);});
   $('winClose').addEventListener('click',()=>{$('win').hidden=true;});
   $('sndBtn').addEventListener('click',()=>setSound(!sndOn)); $('titleSnd').addEventListener('click',()=>setSound(!sndOn));
+  $('musBtn').addEventListener('click',()=>setMusic(!musOn)); $('titleMus').addEventListener('click',()=>setMusic(!musOn));
   $('titleGo').addEventListener('click',()=>setTitle(false));
   { const tn=$('titleNew'); let arm=false;
     tn.addEventListener('click',()=>{
@@ -3464,7 +3512,7 @@ function update(dt){
       }
       gn.fuel=Math.max(0,gn.fuel-burn*ok*GEN_BURN);
       if(gn.fuel<=0) toast('A Steam engine has burnt its last coal and stopped. Load more with Shift+F.',true);
-      else if(gn.water<=.01) toast('A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);
+      else if(gn.water<=.01&&S.time-(gn.dryT||-999)>90){gn.dryT=S.time;toast('A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);}
       continue;
     }
     gn.air=burnAir(gn,.08*burn);

@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.15.2 · 26 Dec 2026
+
+- Hall air: the Great Forge's chimney draught now also pulls away CO₂ that has pooled along the hall floor, faster the thicker it lies. With eight fires and two Steam engines burning without a break, the hall now settles a little under the poison line at head height instead of filling up. Pits and shafts below the hall floor, and sealed rooms, still collect CO₂ as before.
+- The CO₂ and low-oxygen warnings appear at most once every twenty seconds, instead of on every step in and out of bad air.
+- The big "CO₂ poisoning!" hint no longer claims the air by the Forge is clean when it is not.
+- New hint, Vein used up: shown when a drill has emptied the vein beneath it, so a quiet stop in iron or copper is easier to spot.
+
 ## v0.15.1 · 26 Dec 2026
 
 - Coal lines no longer jam behind plates: a bench that is full of an ingredient holds the belt for six seconds at most, then lets the surplus run on, so coal queued behind spare copper still reaches your fires.

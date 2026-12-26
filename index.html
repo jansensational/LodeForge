@@ -1163,6 +1163,7 @@ const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))|
 // the name of an engine on this network that has run out of fuel or water, if there is one
 function stoppedEngine(n){for(const g of S.ents.values()) if((g.type==='generator'||g.type==='gasgen')&&netOf(g)===n&&!g.on&&g.st&&/^(Needs|Boiler dry)/.test(g.st)) return (g.type==='generator'?'Steam engine':'Gas engine')+' on this network has '+(/^Boiler dry/.test(g.st)?'run dry: give it water':'stopped: refuel it');return null;}
 const forgeFoul=()=>pp(S.gc,S.core.y*WW+S.core.x-1)>=.08||pp(S.gc,S.core.y*WW+S.core.x+1)>=.08; // the flue has lost the race: the air at the Forge's own base is turning bad
+const warnT={}, airWarn=prob=>forgeFoul()?AIR_WARN[prob].replace('The air by the Great Forge stays clean.','Even the air by the Great Forge is turning bad: your fires outrun its flue. Spark drills burn nothing, and CO₂ drains into any pit or shaft dug in the floor.'):AIR_WARN[prob];
 const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
@@ -2669,7 +2670,7 @@ function placeNote(g,px,py,text,good){
 function nextHint(){
   const types=new Set([...S.ents.values()].map(e=>e.type));
   const p=S.player;
-  if(!p.ok) return '<b>'+p.prob+'!</b> '+AIR_WARN[p.prob]+(p.prob==='Not enough oxygen'?' Or place an <b>Air candle</b> beside you.':'');
+  if(!p.ok) return '<b>'+p.prob+'!</b> '+airWarn(p.prob)+(p.prob==='Not enough oxygen'?' Or place an <b>Air candle</b> beside you.':'');
   const hi=Math.floor(p.y+.35)*WW+Math.floor(p.x+p.w/2);
   if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it, or pick the still up when you have enough). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
   if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. '+(forgeFoul()?'Your fires now make more CO₂ than the Great Forge\'s flue can draw off, so even the air beside it is turning bad. <b>Spark drills</b> burn nothing, and CO₂ drains away into any pit or shaft you dig in the floor.':'The air beside the <b>Great Forge</b> stays clean.');
@@ -2689,6 +2690,8 @@ function nextHint(){
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself. To stop carrying coal, lift that drill\'s coal onto a <b>Belt laid over your machines</b>: coal drops into each burner beneath it.';}
   const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
   if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt of coal that passes over the engine, or runs into it, keeps it fed.';
+  { const spent=[...S.ents.values()].filter(e=>(e.type==='drill'||e.type==='edrill')&&e.spent&&e.spentK&&e.spentK!==COAL&&tileAt(e.x,e.y+1)===STONE);
+    if(spent.length&&S.goal<GOALS.length&&S.time%30>=20&&S.time%30<24) return '<b>Vein used up:</b> '+(spent.length>1?spent.length+' drills have':'a drill on '+TP[spent[0].spentK].n.toLowerCase()+' has')+' emptied the vein beneath and stopped. Pick '+(spent.length>1?'each':'it')+' up with the left mouse button and place it on fresh ore a tile or two along.'; }
   { const sf=shortFires();
     if(sf.n>=3&&S.goal<GOALS.length&&S.time%30>=24) return '<b>Short of air:</b> '+sf.n+' of your fires burn slowly because the air around them is low on oxygen. <b>Glowmoss planters</b> under a Mote lamp turn CO₂ back into oxygen, an <b>Air vent</b> loaded with oxygen canisters releases them, and an Air candle helps for a minute. <b>G</b> senses the air where you stand.'; }
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
@@ -2932,6 +2935,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.15.2',date:'2026-12-26',notes:[
+    "Hall air: the Great Forge's chimney draught now also pulls away CO₂ that has pooled along the hall floor, faster the thicker it lies. With eight fires and two Steam engines burning without a break, the hall now settles a little under the poison line at head height instead of filling up. Pits and shafts below the hall floor, and sealed rooms, still collect CO₂ as before.",
+    "The CO₂ and low-oxygen warnings appear at most once every twenty seconds, instead of on every step in and out of bad air.",
+    "The big \"CO₂ poisoning!\" hint no longer claims the air by the Forge is clean when it is not.",
+    "New hint, Vein used up: shown when a drill has emptied the vein beneath it, so a quiet stop in iron or copper is easier to spot.",
+  ]},
   {v:'0.15.1',date:'2026-12-26',notes:[
     "Coal lines no longer jam behind plates: a bench that is full of an ingredient holds the belt for six seconds at most, then lets the surplus run on, so coal queued behind spare copper still reaches your fires.",
     "When a coal drill empties its seam, the warning now says it was the coal drill, and a new hint, Coal seam used up, tells you to move it onto fresh coal.",
@@ -3566,7 +3575,7 @@ let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
 // CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
 // from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
-let draught=[], draughtT=0, draughtB=0; const DRAUGHT_X=95, DRAUGHT_UP=16, DRAUGHT_K=.006;
+let draught=[], draughtT=0, draughtB=0; const DRAUGHT_X=95, DRAUGHT_UP=16, DRAUGHT_K=.006, CO2_DRAW=.6, CO2_FLOOR=.06; // the draught also strips CO2 that has pooled in the hall: nothing below CO2_FLOOR bar, then faster the thicker it lies
 const FORGE_N2=1.2; // kg of nitrogen a second, at most
 const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.15; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
 const co2Drain=c=>clamp((c-.06)/.14,.25,1);
@@ -3587,7 +3596,7 @@ function breathe(dt){
   const p=S.player, hx=Math.floor(p.x+p.w/2), hy=Math.floor(p.y+.35), i=hy*WW+hx;
   // inside a sealed airlock the head is in the rune seal, not in air: the dwarf simply holds the last breath for that step
   const prob=(S.tiles[i]===AIRLOCK||S.tiles[i]===AIRLOCKO)?null:airProblem(i), ok=!prob;
-  if(prob&&prob!==p.prob){toast(forgeFoul()?AIR_WARN[prob].replace('The air by the Great Forge stays clean.','Even the air by the Great Forge is turning bad: your fires outrun its flue. Spark drills burn nothing, and CO₂ drains into any pit or shaft dug in the floor.'):AIR_WARN[prob]);sfx('warn');}
+  if(prob&&prob!==p.prob&&!(S.time-(warnT[prob]||-99)<20)){warnT[prob]=S.time;toast(airWarn(prob));sfx('warn');} // each warning at most once in twenty seconds: walking in and out of bad air used to repeat it every step
   p.ok=ok; p.prob=prob;
   const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;
   if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar. In a sealed room, step outside: machines keep working without you.');}
@@ -3642,7 +3651,8 @@ function update(dt){
         for(const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){const j=ny*WW+nx;
           if(Math.abs(nx-cx)>DRAUGHT_X||ny<cy-DRAUGHT_UP||ny>cy+3||seen.has(j)||!gasOpen(nx,ny)) continue; seen.add(j); draught.push(j);}} } }
   if(draughtB>=.5){ for(const i of draught){const P=pres(i); if(P>1.3){const f=Math.min(.1,(P-1.3)*DRAUGHT_K*draughtB), fc=Math.min(.3,3*f);
-      S.go[i]*=1-f;S.gn[i]*=1-f;S.gc[i]*=1-fc;S.gm[i]*=1-f;S.gh[i]*=1-f;S.gs[i]*=1-f;}} draughtB=0; }
+      S.go[i]*=1-f;S.gn[i]*=1-f;S.gc[i]*=1-fc;S.gm[i]*=1-f;S.gh[i]*=1-f;S.gs[i]*=1-f;}
+      const pc=pp(S.gc,i); if(pc>CO2_FLOOR) S.gc[i]*=1-Math.min(.15,CO2_DRAW*(pc-CO2_FLOOR)*draughtB);} draughtB=0; }
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
   updateDoors();
   monT-=dt; if(monT<=0||!mon){monT=1;scanMonitors();}

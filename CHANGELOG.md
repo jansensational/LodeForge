@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.16.0 · 26 Dec 2026
+
+- Splitter filter: press Q on a Splitter to pick one kind of item. That item goes up into the Lift or Belt on top, and everything else goes straight on. Q steps through each item the Splitter has carried, then turns the filter off.
+- The filtered item shows as a small badge on the Splitter, and its tooltip names it.
+- A filter never stops the line: if the way up stays full for 6 seconds, the filtered item is let straight on until there is room again.
+
 ## v0.15.3 · 26 Dec 2026
 
 - New hint, Waiting on hydrogen: in the Storm cell stage, or whenever a Storm cell bench is waiting for hydrogen, a player with one Galvanic still is told that a second still doubles the supply.

@@ -378,7 +378,7 @@ const DESC = {
   catwalk:'A grating to stand on, above gas that pools on the floor. Gas passes through it. Jump up through it; hold S to drop down.',
   belt:'Moves items sideways and pushes them into whatever it runs into. Coal riding a belt also drops into a Burner drill, Smelter or Steam engine directly beneath it.',
   lift:'Moves items up or down.',
-  splitter:'A belt that shares its load: every other item goes straight on, the rest go up into the Lift or Belt directly above it. If one way is full, everything takes the other. Feeds two benches from one line.',
+  splitter:'A belt that shares its load: every other item goes straight on, the rest go up into the Lift or Belt directly above it. If one way is full, everything takes the other. Feeds two benches from one line. Q sets a filter: one kind of item goes up and everything else goes straight on, which sorts a mixed belt.',
   drill:'Place on top of ore. Burns coal with oxygen from the air and gives off CO₂. On a coal seam it fuels itself.',
   furnace:'Smelts ore into plates and stone into brick. Burns coal with oxygen from the air and gives off CO₂ and heat.',
   assembler:'Makes parts from plates by itself. Needs power: place it in a Spark pylon\'s shaded area. Q picks what it makes.',
@@ -1171,6 +1171,7 @@ const FORGE_CANS=12;
 const GEN_TANK=400, GEN_BURN=.5, LAB_HOLD=20; // a Steam engine holds 40 coal and burns one every 20 s at full load; a Scriptorium holds 20 of each pack
 const BENCH_BUF=12, BENCH_OUT=20, HAND_CRAFTS=3; // a bench holds parts for 12 crafts and 20 finished pieces; by hand you can load parts for 3
 // a burner that a coal belt passing overhead should top up: under a quarter tank, and with work it can do
+const FLT_WAIT=6; // seconds a Splitter's filtered item waits on a full way up before it may go straight on
 const CHUTE=.25;
 function coalLow(b){
   if(b.type==='drill') return !b.spent&&tileAt(b.x,b.y+1)!==COAL&&digs(tileAt(b.x,b.y+1))&&b.fuel<DRILL_TANK*CHUTE;
@@ -1337,15 +1338,21 @@ function tickEnt(e,dt){
       for(let k=0;k<its.length;k++){const lim=k===0?1:its[k-1].p-GAP; if(lim>its[k].p) its[k].p=Math.min(its[k].p+v*dt,lim);}
       if(its.length&&its[0].p>=1){
         let a=entAt(e.x+e.dir,e.y); if(a&&a.type==='airlock') a=throughLock(a,e.dir);
-        const b=entAt(e.x,e.y-1), ways=e.alt?[b,a]:[a,b]; let sent=false;
-        for(const t of ways) if(t&&(accept(t,its[0].item)||passBench(t,its[0].item)||spillCan(t,its[0].item))){its.shift();e.alt=t===a?1:0;e.blk=0;e.jam=null;sent=true;break;}
+        const b=entAt(e.x,e.y-1), it0=its[0].item; let ways=e.alt?[b,a]:[a,b], sent=false;
+        if(!e.seen) e.seen=[]; if(!e.seen.includes(it0)){e.seen.push(it0); if(e.seen.length>8) e.seen.shift();}
+        if(e.flt){ // a filter: the chosen item goes up, everything else goes straight on. The chosen item may pass on only after FLT_WAIT seconds of finding the way up full, so a full bench or chest never stops the line
+          if(it0!==e.flt) ways=[a];
+          else ways=!b?[a]:(e.fw||0)<FLT_WAIT?[b]:[b,a];
+        }
+        for(const t of ways) if(t&&(accept(t,its[0].item)||passBench(t,its[0].item)||spillCan(t,its[0].item))){its.shift();e.alt=t===a?1:0;e.blk=0;e.jam=null;sent=true;if(t===b)e.fw=0;break;}
+        if(!sent&&e.flt===it0) e.fw=(e.fw||0)+dt;
         if(!sent){ const live=ways.filter(Boolean);
           if(live.length&&live.every(t=>!canEver(t,its[0].item))){e.blk=(e.blk||0)+dt;
             if(e.blk>5){e.jam=machineName(live[0])+' will not take '+IT[its[0].item].n.toLowerCase();
               if(S.time-jamT>45){jamT=S.time;toast('A splitter is jammed: the '+e.jam+'. Point it at a belt, chest, bench or the machine that uses it.',true);}}
           } else {e.blk=0;e.jam=null;} }
       } else if(!its.length){e.blk=0;e.jam=null;}
-      e.st=!entAt(e.x,e.y-1)?'Nothing above it: put a Lift (going up) or a Belt on top to take the other half':'';
+      e.st=!entAt(e.x,e.y-1)?'Nothing above it: put a Lift (going up) or a Belt on top to take the '+(e.flt?IT[e.flt].n.toLowerCase():'other half'):'';
       break;
     }
     case 'drill': case 'edrill': {
@@ -2097,6 +2104,7 @@ function drawEnt(g,type,dir,px,py,s,t,e,icon){
       g.beginPath();g.moveTo(px+8*u,py);g.lineTo(px+4.5*u,py+3.5*u);g.lineTo(px+11.5*u,py+3.5*u);g.fill();
       g.fillRect(px+(dir>0?8:3)*u,py+6*u,5*u,2*u);
       g.beginPath();g.moveTo(px+(dir>0?15.5:.5)*u,py+7*u);g.lineTo(px+(dir>0?12:4)*u,py+4.5*u);g.lineTo(px+(dir>0?12:4)*u,py+9.5*u);g.fill();
+      if(e&&e.flt&&IT[e.flt]&&!IT[e.flt].ent){const fx=px+(dir>0?0:9)*u; g.fillStyle='rgba(16,18,22,.85)';g.fillRect(fx,py,7*u,7*u);g.strokeStyle='#d6b04e';g.lineWidth=Math.max(1,u*.6);g.strokeRect(fx+.5,py+.5,7*u-1,7*u-1);drawItem(g,e.flt,fx+.5*u,py+.5*u,6*u);} // the filtered item, shown beside the up prong
       break;}
     case 'lift':{
       g.fillStyle='rgba(20,23,28,.6)';g.fillRect(px+2*u,py,12*u,s);
@@ -2862,7 +2870,7 @@ function updateTip(){
       case 'monitor': h=`<div class="t">Gas monitor</div><div class="s">${e.st||''}</div>${e.room?roomLines(e.room):''}<div class="m">${netLine(e)}</div>`;break;
       case 'planter': h=`<div class="t">Glowmoss planter</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(2)} · photosynthesis: CO₂ + water + light → oxygen</div><div class="m">F insert water casks</div>`;break;
       case 'belt': h=`<div class="t">Belt → ${dirW}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
-      case 'splitter': h=`<div class="t">Splitter → ${dirW} and ↑ up</div>${e.st?`<div class="s">${e.st}</div>`:''}<div class="m">${e.items.length} item(s) · E take</div><div class="m">Every other item goes up; if one way is full, all take the other</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
+      case 'splitter': h=`<div class="t">Splitter → ${dirW} and ↑ up</div>${e.st?`<div class="s">${e.st}</div>`:''}<div class="m">${e.items.length} item(s) · E take</div><div class="m">${e.flt?`Filter: <b>${IT[e.flt].n.toLowerCase()}</b> goes up, everything else goes on`:'Every other item goes up; if one way is full, all take the other'}</div><div class="m">Q filter${e.flt?'':' (off)'}</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
       case 'lift': h=`<div class="t">Lift ${e.dir<0?'↑ up':'↓ down'}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
       case 'pole': case 'generator': case 'gasgen': {
         const nm={pole:'Spark pylon',generator:'Steam engine',gasgen:'Gas engine'}[e.type];
@@ -2938,6 +2946,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.16.0',date:'2026-12-26',notes:[
+    "Splitter filter: press Q on a Splitter to pick one kind of item. That item goes up into the Lift or Belt on top, and everything else goes straight on. Q steps through each item the Splitter has carried, then turns the filter off.",
+    "The filtered item shows as a small badge on the Splitter, and its tooltip names it.",
+    "A filter never stops the line: if the way up stays full for 6 seconds, the filtered item is let straight on until there is room again.",
+  ]},
   {v:'0.15.3',date:'2026-12-26',notes:[
     "New hint, Waiting on hydrogen: in the Storm cell stage, or whenever a Storm cell bench is waiting for hydrogen, a player with one Galvanic still is told that a second still doubles the supply.",
     "The hall's iron, copper and coal last about a quarter longer in new worlds, so a drill sits longer before it must be moved. Worlds already begun keep their old veins.",
@@ -3512,7 +3525,13 @@ function onKey(e,down){
     if(e.code==='KeyQ'){
       if(ent.type==='assembler')cycleRecipe(ent);
       else if(ent.type==='pump'){const c=entContents({type:'pump',out:ent.out,outN:ent.outN});for(const k in c)addInv(k,c[k]);ent.outN=0;ent.acc=0;ent.f=PUMP_F[(PUMP_F.indexOf(ent.f)+1)%PUMP_F.length];toast('Pump now takes '+GAS_N[ent.f].toLowerCase());}
-      else toast('Q changes a Clockwork bench recipe or a Pump\'s gas');
+      else if(ent.type==='splitter'){ // Q steps the filter through each kind of item this Splitter has carried, then off
+        const kinds=[...new Set([...(ent.seen||[]),...ent.items.map(i=>i.item)])];
+        if(!kinds.length) toast('This Splitter has carried nothing yet. Let the belt run an item over it, then press Q to pick which item it sends up.');
+        else{ const k=kinds.indexOf(ent.flt)+1; ent.flt=k<kinds.length?kinds[k]:null; ent.fw=0;
+          toast(ent.flt?'Splitter filter: '+IT[ent.flt].n.toLowerCase()+' goes up, everything else goes straight on. Q again for the next item'+(k+1<kinds.length?'':' (then off)')+'.':'Splitter filter off: every other item goes up.'); }
+      }
+      else toast('Q changes a Clockwork bench recipe, a Pump\'s gas or a Splitter\'s filter');
     }
   }
 }

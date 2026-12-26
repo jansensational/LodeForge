@@ -1181,6 +1181,7 @@ const BENCH_BUF=12, BENCH_OUT=20, HAND_CRAFTS=3; // a bench holds parts for 12 c
 const STILL_W=.04; // casks of water a Galvanic still splits each second at full power: 0.6 kg/s of oxygen and 0.3 of hydrogen, a hydrogen canister every 17 seconds
 const PLANT_CO2=.1; // kg of CO₂ a Glowmoss planter takes each second under a Mote lamp: it gives back the oxygen of about two fires
 const STILL_O2MAX=.35; // bar of oxygen around a Galvanic still above which it stops adding more
+const STARVE_WARN=15; // seconds a bench waits on plates before the game says a second drill and Smelter is needed
 const GASGEN_CAN=90; // seconds of full load a Gas engine gets from one canister
 const FLT_WAIT=6; // seconds a Splitter's filtered item waits on a full way up before it may go straight on
 const CHUTE=.25;
@@ -1205,7 +1206,9 @@ function accept(e,item){
       if(item==='coal'&&e.fuel<GEN_TANK){e.fuel+=10;return true;}
       if(item==='water'&&(e.water||0)<STEAM_TANK){e.water=(e.water||0)+1;return true;} return false;
     case 'gasgen':
-      if((item==='can_gas'||item==='can_h2')&&e.fuel<GASGEN_CAN*4){e.fuel+=GASGEN_CAN;e.fuelK=item==='can_h2'?'h':'m';return true;} return false;
+      if((item==='can_gas'||item==='can_h2')&&e.fuel<GASGEN_CAN*4){const k=item==='can_h2'?'h':'m';
+        if(e.fuel>=GASGEN_CAN&&e.fuelK&&e.fuelK!==k) return false; // one fuel at a time: the other kind waits until less than a canister is left
+        e.fuel+=GASGEN_CAN;e.fuelK=k;return true;} return false;
     case 'still': if(item==='water'&&e.water<=4){e.water+=1;return true;} return false;
     case 'planter': if(item==='water'&&e.water<5){e.water+=1;return true;} return false;
     case 'airvent': if((CAN_GAS[item]||item==='water')&&e.q.length<6){e.q.push(item);return true;} return false;
@@ -1427,7 +1430,7 @@ function tickEnt(e,dt){
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
       // a bench that keeps running out of plates: its line is too thin. Counted only while the bench is in use.
       if(miss&&(miss==='iron_plate'||miss==='copper_plate')&&S.time-(e.made||-1e9)<120&&!(S.store[r.out]>0)){e.starveK=miss;e.starve=Math.min(60,(e.starve||0)+dt);
-        if(e.starve>=30&&!(S.store[miss]>0)){const told=S.starveTold||(S.starveTold={});
+        if(e.starve>=STARVE_WARN&&!(S.store[miss]>=10)){const told=S.starveTold||(S.starveTold={});
           if(!told[miss]&&smelters(miss)<2&&!(miss==='iron_plate'&&cuShort(e))){told[miss]=true;toast('A Clockwork bench keeps waiting for '+IT[miss].n.toLowerCase()+'. One drill and Smelter make only one plate every two seconds: add a second drill and Smelter on the vein and bring its plates onto the same belt.',true);}}}
       else if(miss) e.starve=Math.max(0,(e.starve||0)-dt*.5);
       if(miss){e.st='Needs '+IT[miss].n.toLowerCase()+(S.store[miss]>0?': the Great Forge is keeping '+S.store[miss]+' (E on the Forge takes them)':'');e.t=0;break;}
@@ -1803,6 +1806,7 @@ function insert(e,fill){
   if(!n){
     const cands=e.type==='furnace'?['coal','iron_ore','copper_ore','stone']:e.type==='drill'?['coal']:e.type==='generator'?['coal','water']:e.type==='assembler'?Object.keys(ASM[e.r].in):e.type==='lab'?['survey','schematic']
       :e.type==='gasgen'?['can_gas','can_h2']:(e.type==='still'||e.type==='planter')?['water']:e.type==='airvent'?['can_o2','can_n2','water','can_co2','can_gas','can_h2']:[];
+    if(sel&&cands.includes(sel)&&have(sel)&&e.type==='gasgen'&&e.fuel>=GASGEN_CAN&&e.fuel<GASGEN_CAN*4&&e.fuelK!==(sel==='can_h2'?'h':'m')){toast('This Gas engine is burning '+(e.fuelK==='h'?'hydrogen':'methane')+'. It takes one fuel at a time: feed it the same kind, or wait until it is nearly empty.');return;}
     if(sel&&cands.includes(sel)&&have(sel)){toast('It has no room for more '+IT[sel].n.toLowerCase()+' right now');return;}
     for(const c of cands){const k=tryId(c);if(k){n=k;used=c;break;}}
   }
@@ -2733,7 +2737,7 @@ function nextHint(){
     if(sf.n>=3&&S.goal<GOALS.length&&S.time%30>=24) return '<b>Short of air:</b> '+sf.n+' of your fires burn slowly because the air around them is low on oxygen: each one shows its speed. Three cures: a <b>Glowmoss planter</b> under a Mote lamp gives back the oxygen of about two fires; a <b>Galvanic still</b> with no oxygen pump beside it breathes out enough for about fifteen; and the research <b>Bellows smelters</b> makes every Smelter need a third less.'+(S.ents.size&&[...S.ents.values()].some(e=>e.type==='still')?'':' An Air candle helps for a minute.')+' <b>G</b> senses the air where you stand.'; }
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
   if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
-  const thins=[...S.ents.values()].filter(e=>e.type==='assembler'&&(e.starve||0)>=30&&e.starveK&&!(S.store[e.starveK]>0)&&!(S.store[ASM[e.r].out]>0)&&S.time-(e.made||-1e9)<120&&smelters(e.starveK)<2);
+  const thins=[...S.ents.values()].filter(e=>e.type==='assembler'&&(e.starve||0)>=STARVE_WARN&&e.starveK&&!(S.store[e.starveK]>=10)&&!(S.store[ASM[e.r].out]>0)&&S.time-(e.made||-1e9)<120&&smelters(e.starveK)<2);
   const thin=thins.find(e=>e.starveK==='copper_plate')||thins[0]; // copper first: a bench stuck on copper lets its iron run past to the Forge, which starves the benches after it
   if(thin&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<20){const nm=IT[thin.starveK].n.toLowerCase(), ore=thin.starveK==='iron_plate'?'iron':'copper';
     return '<b>Short of '+ore+':</b> a Clockwork bench spends most of its time waiting for '+nm+'. One Burner drill and Smelter make one plate every two seconds, and a <b>Splitter</b> shares that between benches. Put a second drill and Smelter on the <b>'+ore+' vein</b> and bring its plates onto the same belt: a <b>Lift</b> and a few Belts carry them over the first pair.';}
@@ -2972,6 +2976,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.18.2',date:'2026-12-26',notes:[
+    "The nitrogen room and Steam engine heat warnings are now remembered in your save, so they show once per world and not again after loading.",
+    "The warning that a Clockwork bench is short of iron or copper now comes after 15 seconds of waiting, down from 30, and a few stray plates in the Great Forge no longer silence it.",
+    "A Gas engine burns one fuel at a time. It used to take hydrogen on top of methane and lose track of which it held; now the other kind waits until less than one canister is left, and a message says why.",
+    "Checked in a test game: one Glowmoss planter beside two fires cleared the CO₂ around them within two minutes, and Bellows smelters turned out plates faster from the same ore.",
+  ]},
   {v:'0.18.1',date:'2026-12-26',notes:[
     "Bellows smelters now cost 12 delver notes and schematics, down from 20, and every Smelter's tooltip shows what the research gives: a plate every 1.3 seconds, 6 smelts per coal and a third less oxygen.",
     "The first time a bench starts work in the nitrogen forging room, a message warns that the room cannot be breathed and that the bench works without you.",
@@ -3396,7 +3406,7 @@ function unpackT(s,tiles){const f=rockField();if(!s)return f;const b=unb64(s);le
 function serialize(){
   return {v:2,seed:S.seed,tiles:b64(S.tiles),ore:b64(S.ore),seen:b64(S.seen),go:packF(S.go,40,S.tiles),gc:packF(S.gc,40,S.tiles),gm:packF(S.gm,40,S.tiles),gh:packF(S.gh,40,S.tiles),gn:packF(S.gn,40,S.tiles),gs:packF(S.gs,40,S.tiles),wa:packF(S.wa,250,S.tiles),ic:packI(S.ic,S.tiles),tk:packT(S.tk,S.tiles),
     vents:S.vents,core:S.core,ents:[...S.ents.values()],
-    player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,store:S.store,storeTold:!!S.storeTold,rich:S.rich===2?2:1,
+    player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,store:S.store,storeTold:!!S.storeTold,n2Told:!!S.n2Told,steamTold:!!S.steamTold,rich:S.rich===2?2:1,
     unlocked:[...S.unlocked],won:S.won,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
 }
 // ---------- loading saves safely ----------
@@ -3447,7 +3457,7 @@ function deserialize(d){
   const W={v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
     vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
     ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
-    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,rich:d.rich===2?2:1,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),
+    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,n2Told:!!d.n2Told,steamTold:!!d.steamTold,rich:d.rich===2?2:1,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),
     research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
   if(!W.won&&!W.tiles.includes(LODE)) placeLode(W); // saves from before v0.7 have no Lodestone
   return W;

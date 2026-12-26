@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.2 · 26 Dec 2026
+
+- The nitrogen room and Steam engine heat warnings are now remembered in your save, so they show once per world and not again after loading.
+- The warning that a Clockwork bench is short of iron or copper now comes after 15 seconds of waiting, down from 30, and a few stray plates in the Great Forge no longer silence it.
+- A Gas engine burns one fuel at a time. It used to take hydrogen on top of methane and lose track of which it held; now the other kind waits until less than one canister is left, and a message says why.
+- Checked in a test game: one Glowmoss planter beside two fires cleared the CO₂ around them within two minutes, and Bellows smelters turned out plates faster from the same ore.
+
 ## v0.18.1 · 26 Dec 2026
 
 - Bellows smelters now cost 12 delver notes and schematics, down from 20, and every Smelter's tooltip shows what the research gives: a plate every 1.3 seconds, 6 smelts per coal and a third less oxygen.

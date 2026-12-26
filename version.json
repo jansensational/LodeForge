@@ -1,10 +1,10 @@
 {
-  "version": "0.18.1",
+  "version": "0.18.2",
   "date": "2026-12-26",
   "notes": [
-    "Bellows smelters now cost 12 delver notes and schematics, down from 20, and every Smelter's tooltip shows what the research gives: a plate every 1.3 seconds, 6 smelts per coal and a third less oxygen.",
-    "The first time a bench starts work in the nitrogen forging room, a message warns that the room cannot be breathed and that the bench works without you.",
-    "The first time a Steam engine reaches full steam, a message warns that its exhaust is hot enough to burn. The engine's description says so too.",
-    "A full replay of this version won in 53 minutes with no pass-outs and no jams. Finished hearts now reach the Forge in under a minute; before fair merging they could take five."
+    "The nitrogen room and Steam engine heat warnings are now remembered in your save, so they show once per world and not again after loading.",
+    "The warning that a Clockwork bench is short of iron or copper now comes after 15 seconds of waiting, down from 30, and a few stray plates in the Great Forge no longer silence it.",
+    "A Gas engine burns one fuel at a time. It used to take hydrogen on top of methane and lose track of which it held; now the other kind waits until less than one canister is left, and a message says why.",
+    "Checked in a test game: one Glowmoss planter beside two fires cleared the CO₂ around them within two minutes, and Bellows smelters turned out plates faster from the same ore."
   ]
 }

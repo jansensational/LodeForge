@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.5 · 26 Dec 2026
+
+- The 'Out of water' hint no longer nags about a dry Galvanic still once you have your hydrogen: it shows only in the stages that need hydrogen, or when your fires are short of the still's oxygen.
+- Walking through a Stone door no longer warns that there is not enough oxygen to breathe.
+- The 'dense air' warning no longer fires in the moments after you set blocks: walling a room in squeezes its air a little, which is not a leak.
+- Stage 7 was played from its hints alone: the sealed room, Gas monitor, Rune airlock and belt to the Forge all worked as the hints describe.
+
 ## v0.18.4 · 26 Dec 2026
 
 - From a play-through of stages 4 to 10 that followed only the hints (won in 55 minutes, no pass-outs): the stage 6 hint is now three short steps, one at a time.

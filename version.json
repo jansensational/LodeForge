@@ -1,12 +1,10 @@
 {
-  "version": "0.18.4",
+  "version": "0.18.5",
   "date": "2026-12-26",
   "notes": [
-    "From a play-through of stages 4 to 10 that followed only the hints (won in 55 minutes, no pass-outs): the stage 6 hint is now three short steps, one at a time.",
-    "New hint when benches left making gears or rune circuits swallow every plate: it says to give the bench other work or pick it up.",
-    "The Galvanic still hint now says to carry power to the pool with a line of Spark pylons.",
-    "The Methane vent hint warns that a drained pool is a pit of CO₂ on the way and should be bridged.",
-    "The 'dense air' warning no longer fires in the nitrogen forging room, where dense air is intended.",
-    "The stage 10 hint says your Storm cell room can serve as the forging room. The 'waiting on hydrogen' hint now shows only when a bench is actually waiting."
+    "The 'Out of water' hint no longer nags about a dry Galvanic still once you have your hydrogen: it shows only in the stages that need hydrogen, or when your fires are short of the still's oxygen.",
+    "Walking through a Stone door no longer warns that there is not enough oxygen to breathe.",
+    "The 'dense air' warning no longer fires in the moments after you set blocks: walling a room in squeezes its air a little, which is not a leak.",
+    "Stage 7 was played from its hints alone: the sealed room, Gas monitor, Rune airlock and belt to the Forge all worked as the hints describe."
   ]
 }

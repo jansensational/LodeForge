@@ -878,6 +878,8 @@ function takeGas(x,y,k,a,rad=1){
   return got;
 }
 // a solid placed into a gas tile pushes its gas into open neighbours
+let squeezeT=-999; // when the dwarf last set a block: walling a space in squeezes its air for a moment, which is no leak
+const squeezed=()=>{const d=S.time-squeezeT;return d>=0&&d<20;};
 function displaceGas(x,y){
   const i=y*WW+x, nb=[[0,-1],[-1,0],[1,0],[0,1]].filter(([dx,dy])=>gasOpen(x+dx,y+dy));
   for(const k of GASES){const A=GA(k),v=A[i];A[i]=0;if(!nb.length)continue;for(const [dx,dy] of nb)A[(y+dy)*WW+x+dx]+=v/nb.length;}
@@ -1737,14 +1739,14 @@ function tryPlace(tx,ty){
   const i=ty*WW+tx; if(S.tiles[i]!==AIR||S.ents.has(i)) return false;
   if(it.place!==undefined){
     if(TP[it.place].solid&&(playerOverlaps(tx,ty)||!hasSupport(tx,ty))) return false;
-    if(SOL[it.place]){displaceGas(tx,ty); if(S.ic[i]>0){addGas(tx,ty-1,'w',S.ic[i]);S.ic[i]=0;}} // any slush is pushed out as water
+    if(SOL[it.place]){squeezeT=S.time;displaceGas(tx,ty); if(S.ic[i]>0){addGas(tx,ty-1,'w',S.ic[i]);S.ic[i]=0;}} // any slush is pushed out as water
     if(it.place===DOOR) S.madeDoor=true;
     if(it.place===CATWALK) S.madeCatwalk=true;
     S.tiles[i]=it.place;
   } else {
     if(it.ent==='airlock'&&playerOverlaps(tx,ty)) return false;
     S.ents.set(i,makeEnt(it.ent,tx,ty,it.ent==='lift'?S.lrot:NODIR.has(it.ent)?1:S.rot)); netDirty=true;
-    if(it.ent==='airlock'){displaceGas(tx,ty);S.tiles[i]=AIRLOCK;
+    if(it.ent==='airlock'){squeezeT=S.time;displaceGas(tx,ty);S.tiles[i]=AIRLOCK;
       if(S.tiles[i-WW]!==AIRLOCK&&S.tiles[i-WW]!==AIRLOCKO&&S.tiles[i+WW]!==AIRLOCK&&S.tiles[i+WW]!==AIRLOCKO) toast('The dwarf is two blocks tall: stack a second Rune airlock on top of this one to walk through. One alone still passes a belt\'s load.',true);}
   }
   takeInv(id,1); sfx('place'); return true;
@@ -2708,7 +2710,7 @@ function nextHint(){
   const p=S.player;
   if(!p.ok) return '<b>'+p.prob+'!</b> '+airWarn(p.prob)+(p.prob==='Not enough oxygen'?' Or place an <b>Air candle</b> beside you.':'');
   const hi=Math.floor(p.y+.35)*WW+Math.floor(p.x+p.w/2);
-  if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24&&!nearAirVent()) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it, or pick the still up when you have enough). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
+  if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24&&!nearAirVent()&&!squeezed()) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. Something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it, or pick the still up when you have enough). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
   if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. '+(forgeFoul()?'Your fires now make more CO₂ than the Great Forge\'s flue can draw off, so even the air beside it is turning bad. <b>Spark drills</b> burn nothing, and CO₂ drains away into any pit or shaft you dig in the floor.':'The air beside the <b>Great Forge</b> stays clean.');
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
@@ -2736,7 +2738,7 @@ function nextHint(){
     if(spent.length&&S.goal<GOALS.length&&S.time%30>=20&&S.time%30<24) return '<b>Vein used up:</b> '+(spent.length>1?spent.length+' drills have':'a drill on '+TP[spent[0].spentK].n.toLowerCase()+' has')+' emptied the vein beneath and stopped. Pick '+(spent.length>1?'each':'it')+' up with the left mouse button and place it on fresh ore a tile or two along.'; }
   { const sf=shortFires();
     if(sf.n>=3&&S.goal<GOALS.length&&S.time%30>=24) return '<b>Short of air:</b> '+sf.n+' of your fires burn slowly because the air around them is low on oxygen: each one shows its speed. Three cures: a <b>Glowmoss planter</b> under a Mote lamp gives back the oxygen of about two fires; a <b>Galvanic still</b> with no oxygen pump beside it breathes out enough for about fifteen; and the research <b>Bellows smelters</b> makes every Smelter need a third less.'+(S.ents.size&&[...S.ents.values()].some(e=>e.type==='still')?'':' An Air candle helps for a minute.')+' <b>G</b> senses the air where you stand.'; }
-  const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
+  const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry'))&&(e.type==='generator'||S.goal===4||S.goal===6||shortFires().n>=3)); // a dry still matters only while hydrogen is wanted or the fires are short of its oxygen
   if(thirsty.length&&S.goal<GOALS.length&&S.time%30>=16&&S.time%30<24) return '<b>Out of water:</b> a '+(thirsty[0].type==='still'?'Galvanic still':'Steam engine')+' has run dry. The pool does not refill. Place a drill on the <b>aquifer rock</b> in the floor just west of the Forge with a Chest at its arrow: it brings up water casks without end. Load them with <b>F</b>.';
   { // benches left on an old recipe go on turning every plate into parts nobody needs
     const glut=['gear','circuit'].find(k=>(S.store[k]||0)+(S.inv[k]||0)>=60&&!(GOALS[S.goal]&&GOALS[S.goal].need[k])&&[...S.ents.values()].some(e=>e.type==='assembler'&&ASM[e.r].out===k));
@@ -2990,6 +2992,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.18.5',date:'2026-12-26',notes:[
+    "The 'Out of water' hint no longer nags about a dry Galvanic still once you have your hydrogen: it shows only in the stages that need hydrogen, or when your fires are short of the still's oxygen.",
+    "Walking through a Stone door no longer warns that there is not enough oxygen to breathe.",
+    "The 'dense air' warning no longer fires in the moments after you set blocks: walling a room in squeezes its air a little, which is not a leak.",
+    "Stage 7 was played from its hints alone: the sealed room, Gas monitor, Rune airlock and belt to the Forge all worked as the hints describe.",
+  ]},
   {v:'0.18.4',date:'2026-12-26',notes:[
     "From a play-through of stages 4 to 10 that followed only the hints (won in 55 minutes, no pass-outs): the stage 6 hint is now three short steps, one at a time.",
     "New hint when benches left making gears or rune circuits swallow every plate: it says to give the bench other work or pick it up.",
@@ -3713,13 +3721,13 @@ const BREATH=.002; // kg of oxygen a second the dwarf turns into CO2: slow enoug
 function breathe(dt){
   const p=S.player, hx=Math.floor(p.x+p.w/2), hy=Math.floor(p.y+.35), i=hy*WW+hx;
   // inside a sealed airlock the head is in the rune seal, not in air: the dwarf simply holds the last breath for that step
-  const prob=(S.tiles[i]===AIRLOCK||S.tiles[i]===AIRLOCKO)?null:airProblem(i), ok=!prob;
+  const prob=(S.tiles[i]===AIRLOCK||S.tiles[i]===AIRLOCKO||S.tiles[i]===DOOR||S.tiles[i]===DOORO)?null:airProblem(i), ok=!prob; // a doorway holds no air of its own: stepping through is not suffocating
   if(prob&&prob!==p.prob&&!(S.time-(warnT[prob]||-99)<20)){warnT[prob]=S.time;toast(airWarn(prob));sfx('warn');} // each warning at most once in twenty seconds: walking in and out of bad air used to repeat it every step
   p.ok=ok; p.prob=prob;
   const co2=S.wa[i]<.5?pp(S.gc,i):0, stuffy=ok&&co2>=CO2_WARN;
   if(stuffy&&!p.stuffy&&S.time-(p.stuffyT||-999)>60){p.stuffyT=S.time;toast('The air is getting stuffy: CO₂ is building up at head height. No harm yet, but it poisons from 0.1 bar. In a sealed room, step outside: machines keep working without you.');}
   p.stuffy=stuffy;
-  if(S.wa[i]<.5&&pres(i)>=1.5&&S.time-(p.denseT||-999)>300&&!nearAirVent()){p.denseT=S.time;toast('The air here is dense: '+pres(i).toFixed(1)+' bar. Something is adding gas faster than it can leave: cap spilling vents, and bottle or pick up stills. It harms from '+O2_TOXIC+' bar of oxygen or '+P_CRUSH+' bar in all.',true);}
+  if(S.wa[i]<.5&&pres(i)>=1.5&&S.time-(p.denseT||-999)>300&&!nearAirVent()&&!squeezed()){p.denseT=S.time;toast('The air here is dense: '+pres(i).toFixed(1)+' bar. Something is adding gas faster than it can leave: cap spilling vents, and bottle or pick up stills. It harms from '+O2_TOXIC+' bar of oxygen or '+P_CRUSH+' bar in all.',true);}
   if(prob==='CO₂ poisoning'&&co2>=.5&&S.time-(p.deadT||-999)>120){p.deadT=S.time;toast('Dead air: this is almost pure CO₂ and you can hold your breath for only a few seconds. Climb out now. A Gas pump set to CO₂ clears a pocket like this; an Air candle adds oxygen but does not take the CO₂ away.',true);}
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
   if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+20)/20;

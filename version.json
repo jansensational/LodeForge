@@ -1,10 +1,11 @@
 {
-  "version": "0.18.2",
+  "version": "0.18.3",
   "date": "2026-12-26",
   "notes": [
-    "The nitrogen room and Steam engine heat warnings are now remembered in your save, so they show once per world and not again after loading.",
-    "The warning that a Clockwork bench is short of iron or copper now comes after 15 seconds of waiting, down from 30, and a few stray plates in the Great Forge no longer silence it.",
-    "A Gas engine burns one fuel at a time. It used to take hydrogen on top of methane and lose track of which it held; now the other kind waits until less than one canister is left, and a message says why.",
-    "Checked in a test game: one Glowmoss planter beside two fires cleared the CO₂ around them within two minutes, and Bellows smelters turned out plates faster from the same ore."
+    "Clearer first steps, from a play-through that followed only the on-screen hints. A drill with nowhere to send its ore now says it needs its own Smelter, and how to craft one from 6 stone.",
+    "When plates pile up in a Smelter, a hint says how to carry them to the Great Forge by hand, and how to send them by Lift and Belt over the machines in the way.",
+    "The out-of-coal hint now says what to do if you have no spare drill: craft one, or pick one up and move it, and put a Chest at its arrow.",
+    "The opening hints for stage 4 and stage 5 now say up front that Rune schematics need the Runic drafting research, and that hydrogen needs Water splitting and a Galvanic still.",
+    "The long stage 8 hint is split in two: the Carbon vent first, then the Methane vent once a Vent cap is placed."
   ]
 }

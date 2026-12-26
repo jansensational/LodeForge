@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.18.3 · 26 Dec 2026
+
+- Clearer first steps, from a play-through that followed only the on-screen hints. A drill with nowhere to send its ore now says it needs its own Smelter, and how to craft one from 6 stone.
+- When plates pile up in a Smelter, a hint says how to carry them to the Great Forge by hand, and how to send them by Lift and Belt over the machines in the way.
+- The out-of-coal hint now says what to do if you have no spare drill: craft one, or pick one up and move it, and put a Chest at its arrow.
+- The opening hints for stage 4 and stage 5 now say up front that Rune schematics need the Runic drafting research, and that hydrogen needs Water splitting and a Galvanic still.
+- The long stage 8 hint is split in two: the Carbon vent first, then the Methane vent once a Vent cap is placed.
+
 ## v0.18.2 · 26 Dec 2026
 
 - The nitrogen room and Steam engine heat warnings are now remembered in your save, so they show once per world and not again after loading.

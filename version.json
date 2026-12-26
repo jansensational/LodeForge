@@ -1,9 +1,9 @@
 {
-  "version": "0.14.4",
+  "version": "0.15.0",
   "date": "2026-12-25",
   "notes": [
-    "When most of your fires are short of air, the game now says so a second time and keeps a hint up: grow Glowmoss under Mote lamps, or release oxygen canisters from an Air vent.",
-    "The cave warning no longer gives a depth that sounded like a sheer drop; it now says the cave runs deeper than you can jump back out of.",
-    "The \"keeps waiting for iron plate\" (or copper plate) warning and hint stop once you have two Smelters on that plate, since their advice has been taken."
+    "Coal lines: coal riding a Belt now drops into any Burner drill, Smelter or Steam engine directly beneath it when that machine runs low. Lift the coal drill's output onto one belt laid over your machines and you no longer carry coal by hand.",
+    "The belt shares coal fairly: each machine is topped up to a quarter tank and the rest rides on to the next. A line that has backed up full of coal keeps feeding.",
+    "The out-of-coal hint and the coal and Belt tooltips now explain coal lines."
   ]
 }

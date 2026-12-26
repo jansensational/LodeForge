@@ -360,7 +360,7 @@ const IT = {
 const DESC = {
   dirt:'Building block. Also an ingredient for Glowmoss planters.',
   stone:'Building block. A Smelter turns it into brick.',
-  coal:'Fuel for Burner drills, Smelters and Steam engines. F on the machine loads 5; Shift+F fills its tank. A belt can carry it in too.',
+  coal:'Fuel for Burner drills, Smelters and Steam engines. F on the machine loads 5; Shift+F fills its tank. Coal on a belt drops into a burner directly beneath it, so one belt over a row of machines feeds them all.',
   copper_ore:'A Smelter turns it into copper plate.', iron_ore:'A Smelter turns it into iron plate.',
   lode_ore:'Drilled from the Lodestone vein under the hall. Too heavy to carry: a Lift and Belts take it to the Great Forge, which smelts it into ingots.', lode_ingot:'The core of a Lodestone heart: each heart takes four.',
   wood:'Stalkwood from cave mushrooms. Places as planks, and is used in crafting.',
@@ -376,7 +376,7 @@ const DESC = {
   brightsalt:'Crafting material for Air candles.',
   door:'Seals a room against gas and water. It opens as you walk through, and leaks while you stand in it.',
   catwalk:'A grating to stand on, above gas that pools on the floor. Gas passes through it. Jump up through it; hold S to drop down.',
-  belt:'Moves items sideways and pushes them into whatever it runs into.',
+  belt:'Moves items sideways and pushes them into whatever it runs into. Coal riding a belt also drops into a Burner drill, Smelter or Steam engine directly beneath it.',
   lift:'Moves items up or down.',
   splitter:'A belt that shares its load: every other item goes straight on, the rest go up into the Lift or Belt directly above it. If one way is full, everything takes the other. Feeds two benches from one line.',
   drill:'Place on top of ore. Burns coal with oxygen from the air and gives off CO₂. On a coal seam it fuels itself.',
@@ -1153,7 +1153,8 @@ function makeEnt(type,x,y,dir){
 
 // ---------- logistics ----------
 // Burner fuel. One coal mines DRILL_PER ore or smelts 4 plates (6 with Bellows smelters). The tanks hold 40 coal,
-// so a full load lasts a drill about 5 minutes 20 seconds. A belt that runs into a drill or Smelter feeds it coal.
+// so a full load lasts a drill about 5 minutes 20 seconds. A belt that runs into a drill or Smelter feeds it coal,
+// and coal on a belt passing directly over a burner drops into it when it runs low (see coalLow).
 const DRILL_PER=10, DRILL_TANK=400, SMELT_TANK=160, SCOOP=5;
 // a burner that has work to do but no coal: used by the goal card's hint and the marker drawn over the machine
 // a drill with no ore under it: its vein ran out, or it was never on ore
@@ -1167,6 +1168,14 @@ const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and li
 const FORGE_CANS=12;
 const GEN_TANK=400, GEN_BURN=.5, LAB_HOLD=20; // a Steam engine holds 40 coal and burns one every 20 s at full load; a Scriptorium holds 20 of each pack
 const BENCH_BUF=12, BENCH_OUT=20, HAND_CRAFTS=3; // a bench holds parts for 12 crafts and 20 finished pieces; by hand you can load parts for 3
+// a burner that a coal belt passing overhead should top up: under a quarter tank, and with work it can do
+const CHUTE=.25;
+function coalLow(b){
+  if(b.type==='drill') return !b.spent&&tileAt(b.x,b.y+1)!==COAL&&digs(tileAt(b.x,b.y+1))&&b.fuel<DRILL_TANK*CHUTE;
+  if(b.type==='furnace') return b.fuel<SMELT_TANK*CHUTE;
+  if(b.type==='generator') return b.fuel<GEN_TANK*CHUTE;
+  return false;
+}
 function accept(e,item){
   switch(e.type){
     case 'belt': case 'lift': case 'splitter': {
@@ -1300,6 +1309,11 @@ function tickEnt(e,dt){
         const lim=k===0?1:its[k-1].p-GAP;
         if(lim>its[k].p) its[k].p=Math.min(its[k].p+v*dt,lim);
       }
+      // a coal line: coal riding a belt drops into a burner standing directly beneath it when that burner is running low,
+      // so one belt laid over a row of drills and Smelters keeps them all fed and shares the coal between them
+      if(e.type==='belt'&&its.length){const b=entAt(e.x,e.y+1); // checked every tick, so a line that has backed up full of coal still feeds
+        if(b&&coalLow(b)) for(let k=0;k<its.length;k++){const it=its[k];
+          if(it.item==='coal'&&it.p>=.4&&accept(b,'coal')){its.splice(k,1);if(!S.chuteTold){S.chuteTold=true;toast('Coal on a belt drops into the Burner drill, Smelter or Steam engine directly beneath it. One coal belt laid over a row of machines keeps them all fed.',true);}break;}}}
       if(its.length&&its[0].p>=1){
         let t=e.type==='belt'?entAt(e.x+e.dir,e.y):entAt(e.x,e.y+e.dir);
         if(t&&t.type==='airlock'&&e.type==='belt') t=throughLock(t,e.dir);
@@ -2663,9 +2677,9 @@ function nextHint(){
   // --- machines that have stopped for want of coal: easy to miss from across the hall ---
   const dry=[...S.ents.values()].filter(outOfCoal);
   if(dry.length&&S.goal<GOALS.length&&(S.goal<3||S.time%30<8)){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
-    return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself, and a belt that runs into a drill or Smelter feeds it coal.';}
+    return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself. To stop carrying coal, lift that drill\'s coal onto a <b>Belt laid over your machines</b>: coal drops into each burner beneath it.';}
   const cold=[...S.ents.values()].filter(e=>e.type==='generator'&&e.fuel<=0&&e.st&&e.st.startsWith('Needs coal'));
-  if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt that runs into the engine keeps it fed.';
+  if(cold.length&&S.goal<GOALS.length&&S.time%30>=8&&S.time%30<16&&cold.some(e=>{const n=netOf(e);return n&&n.lastDem>n.lastCap;})) return '<b>Engine stopped:</b> a Steam engine has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt of coal that passes over the engine, or runs into it, keeps it fed.';
   { const sf=shortFires();
     if(sf.n>=3&&S.goal<GOALS.length&&S.time%30>=24) return '<b>Short of air:</b> '+sf.n+' of your fires burn slowly because the air around them is low on oxygen. <b>Glowmoss planters</b> under a Mote lamp turn CO₂ back into oxygen, an <b>Air vent</b> loaded with oxygen canisters releases them, and an Air candle helps for a minute. <b>G</b> senses the air where you stand.'; }
   const thirsty=[...S.ents.values()].filter(e=>(e.type==='still'||e.type==='generator')&&e.st&&(e.st.startsWith('Needs water')||e.st.startsWith('Boiler dry')));
@@ -2909,6 +2923,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.15.0',date:'2026-12-25',notes:[
+    "Coal lines: coal riding a Belt now drops into any Burner drill, Smelter or Steam engine directly beneath it when that machine runs low. Lift the coal drill's output onto one belt laid over your machines and you no longer carry coal by hand.",
+    "The belt shares coal fairly: each machine is topped up to a quarter tank and the rest rides on to the next. A line that has backed up full of coal keeps feeding.",
+    "The out-of-coal hint and the coal and Belt tooltips now explain coal lines.",
+  ]},
   {v:'0.14.4',date:'2026-12-25',notes:[
     "When most of your fires are short of air, the game now says so a second time and keeps a hint up: grow Glowmoss under Mote lamps, or release oxygen canisters from an Air vent.",
     "The cave warning no longer gives a depth that sounded like a sheer drop; it now says the cave runs deeper than you can jump back out of.",

@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.15.0 · 25 Dec 2026
+
+- Coal lines: coal riding a Belt now drops into any Burner drill, Smelter or Steam engine directly beneath it when that machine runs low. Lift the coal drill's output onto one belt laid over your machines and you no longer carry coal by hand.
+- The belt shares coal fairly: each machine is topped up to a quarter tank and the rest rides on to the next. A line that has backed up full of coal keeps feeding.
+- The out-of-coal hint and the coal and Belt tooltips now explain coal lines.
+
 ## v0.14.4 · 25 Dec 2026
 
 - When most of your fires are short of air, the game now says so a second time and keeps a hint up: grow Glowmoss under Mote lamps, or release oxygen canisters from an Air vent.

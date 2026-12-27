@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.19.2 · 26 Dec 2026
+
+- The Emberdeep is now very hard without a Frost fan. Its air is 80 °C, so you last about 25 seconds. Down there in air of 60 °C or more, belts, lifts and splitters seize, and Spark drills and Gas pumps run at one fifth speed. A Frost fan within 4 tiles cures all of it.
+- Raw Emberite ore is searing: more than 10 pieces in your pack burns you, faster the more you carry, and if you pass out the extra is lost. Ingots are safe. Let a drill hand the ore to a Mine cart and a cooled Lift carry it up.
+- Rails, Mine carts and pipes do not mind the heat, so a cart is the way to move things along the Emberdeep floor.
+- Emberite vein now lies in separate patches of 60 ore a tile, so the drill moves along the floor and the haul grows. This applies to new worlds and to older worlds that have not yet been given their Emberdeep.
+- The first deep work hint, and the Frost fan, Mine cart and Emberite ore descriptions, explain the new rules.
+
 ## v0.19.1 · 26 Dec 2026
 
 - The Emberdeep's heat is gentler: you now have about 40 seconds down there before it takes you, not 13. Its rock is 68 °C, still hot enough for Deep cores.

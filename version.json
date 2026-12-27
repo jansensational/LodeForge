@@ -1,11 +1,11 @@
 {
-  "version": "0.19.1",
+  "version": "0.19.2",
   "date": "2026-12-26",
   "notes": [
-    "The Emberdeep's heat is gentler: you now have about 40 seconds down there before it takes you, not 13. Its rock is 68 °C, still hot enough for Deep cores.",
-    "Emberite vein now holds 120 ore a tile, not 40, so a drill is not used up in under a minute. This applies to new worlds and to older worlds that have not yet been given their Emberdeep.",
-    "A Spark drill that is short of power now says Short of power, not Short of air.",
-    "Deep work hints: the first now says to line the shaft with Lifts (about 45) and warns that a gas cave in the way will spill into the hall; the third no longer claims the Methane vent is far to the east; the last says the crown needs two Steam engines kept in coal and water.",
-    "Handing in one item now reads Delivered 1 item."
+    "The Emberdeep is now very hard without a Frost fan. Its air is 80 °C, so you last about 25 seconds. Down there in air of 60 °C or more, belts, lifts and splitters seize, and Spark drills and Gas pumps run at one fifth speed. A Frost fan within 4 tiles cures all of it.",
+    "Raw Emberite ore is searing: more than 10 pieces in your pack burns you, faster the more you carry, and if you pass out the extra is lost. Ingots are safe. Let a drill hand the ore to a Mine cart and a cooled Lift carry it up.",
+    "Rails, Mine carts and pipes do not mind the heat, so a cart is the way to move things along the Emberdeep floor.",
+    "Emberite vein now lies in separate patches of 60 ore a tile, so the drill moves along the floor and the haul grows. This applies to new worlds and to older worlds that have not yet been given their Emberdeep.",
+    "The first deep work hint, and the Frost fan, Mine cart and Emberite ore descriptions, explain the new rules."
   ]
 }

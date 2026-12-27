@@ -415,17 +415,17 @@ const DESC = {
   can_o2:'Bottled oxygen. Release it with an Air vent.', can_co2:'Bottled CO₂. Release it with an Air vent, beside planters for instance.',
   can_gas:'Bottled methane. Fuel for a Gas engine, or release it with an Air vent.', can_h2:'Bottled hydrogen. Fuel for a Gas engine, or release it with an Air vent.',
   can_n2:'Bottled nitrogen. Release it with an Air vent.',
-  ember_ore:'Ore from the Emberite vein in the floor of the Emberdeep, about 38 blocks under the hall. Only a drill bites the vein. A Smelter turns it into ingots.',
+  ember_ore:'Ore from the Emberite vein in the floor of the Emberdeep, about 38 blocks under the hall. Only a drill bites the vein. A Smelter turns it into ingots. The raw ore is searing hot: more than 10 in your pack burns you, so move it by Mine cart and Lift.',
   ember_ingot:'Smelted Emberite. The deep works after the Heart are made from it.',
   emberplate:'Ember plate: Emberite quenched in CO₂ on a Clockwork bench.',
   thermocell:'Fire and frost bound together: Emberite, a Frost coil and methane on a Clockwork bench.',
   deepcore:'A Deep core sets only in heat: its bench must stand in air of 60 °C or more, as in the Emberdeep.',
   crown:'The Forge crown, the last of the deep works. Its bench needs a full 150 kW.',
-  chiller:'Frost fan (40 kW): cools the open air within 4 tiles down to 20 °C, so you can work in the Emberdeep. Needs a pylon.',
+  chiller:'Frost fan (40 kW): cools the open air within 4 tiles down to 20 °C. In the Emberdeep it lets you stand and work, keeps belts and lifts from seizing, and stops Spark drills and pumps overheating. Needs a pylon.',
   pipe:'Carries water casks and gas canisters with no belt. Lay a run of joined pipes; point a pump, Vent cap or drill at any pipe of the run, and every machine standing against the run is fed in turn. A run passes through a powered Rune airlock.',
   rail:'Track for a Mine cart. Lay it along a floor; it may step up or down one block at a time.',
   railstop:'A rail where carts wait. Q switches it: load (takes what the chests and machines beside it hold) or unload (hands the load to whatever stands beside it).',
-  cart:'Runs back and forth along Rails and carries 40 items, far faster than a belt. Place it on a rail. E on the rail under it takes its load; picking up that rail picks up the cart.',
+  cart:'Runs back and forth along Rails and carries 40 items, far faster than a belt, and unlike a belt it runs in the heat of the Emberdeep. Place it on a rail. E on the rail under it takes its load; picking up that rail picks up the cart.',
 };
 function itemTip(id,extra){
   const it=IT[id]; if(!it) return '';
@@ -548,7 +548,7 @@ const DEEP = [
 ];
 const ORDER_NAMES=['A hall of gears','Runes for the gate','Cold iron','Storm in a bottle','The long forge','Bones of the mountain','A second heart','Deep tribute'];
 const ORDER_POOL=[['gear',60],['circuit',40],['cell',12],['frame',10],['stormcell',8],['frostcoil',6],['can_o2',12],['can_h2',10],['can_gas',8],['emberplate',10],['thermocell',5],['heart',1],['deepcore',2]];
-const DEEP_Y=38, DEEP_AIR_T=68, MAGMA_T=100, HOT_BENCH=60, CHILL_R=4, CHILL_T=20, CHILL_RATE=14;
+const DEEP_Y=38, DEEP_AIR_T=80, MAGMA_T=110, HOT_BENCH=60, CHILL_R=4, CHILL_T=20, CHILL_RATE=14;
 const GOALS = [
   {title:'Kindle the Great Forge', need:{iron_plate:25,copper_plate:25}, unlock:'assembler', text:'Unlocks the Clockwork bench.'},
   {title:'Teach it motion', need:{gear:40,circuit:25}, unlock:'cell', text:'Unlocks Rune cores on the Clockwork bench.'},
@@ -712,7 +712,7 @@ function placeDeep(W){
     const air=inside&&y>=top&&y<floor, m=fbm(x/6,7,sd+502,2), em=fbm(x/5,9,sd+503,2);
     let t=STONE, ore=0;
     if(air) t=AIR;
-    else if(inside&&y===floor){ if(m>.56) t=MAGMA; else if(em>.5){t=EMBER;ore=120;} }
+    else if(inside&&y===floor){ if(m>.56) t=MAGMA; else if(em>.6){t=EMBER;ore=60;} }
     else if(inside&&y===floor+1&&m>.56) t=MAGMA;
     W.tiles[i]=t; W.ore[i]=ore;
     W.go[i]=0;W.gm[i]=0;W.gh[i]=0;W.gs[i]=0;W.wa[i]=0;W.ic[i]=0;W.gc[i]=0;W.gn[i]=0;
@@ -780,7 +780,7 @@ function waterStep(tl,wa,flip,tk,ic){
 const T0=293, CAPW=.3, T_HOT=60;
 // Rock temperature with depth: permafrost near the top of the world (about -14 °C at the very top, 0 °C at
 // depth 25), mild by depth 50, then slowly warmer toward the bottom (about 22 °C in the Forge Hall, 35 °C deep down).
-const rockT=y=>y<50?-15+y*.6:(y>=118+36&&y<=118+48)?68:15+(y-50)*.1; // the band of the Emberdeep is hot rock
+const rockT=y=>y<50?-15+y*.6:(y>=118+36&&y<=118+48)?80:15+(y-50)*.1; // the band of the Emberdeep is hot rock
 function rockField(){const f=new Float32Array(WW*WH);for(let y=0;y<WH;y++)f.fill(rockT(y),y*WW,(y+1)*WW);return f;}
 // ---------- water and steam ----------
 // Water shares its tile's temperature and soaks up far more heat than gas (CW per unit of water).
@@ -1197,6 +1197,18 @@ function rebuildNets(){
 }
 // draws power from the entity's network; returns the fraction of full speed it gets
 const kwOf=e=>(e.type==='assembler'&&ASM[e.r]&&ASM[e.r].kw)||CONSUMER[e.type];
+// The Emberdeep is hard on machines: in air of 60 °C or more down there belts, lifts and splitters seize,
+// and Spark drills and pumps crawl. A Frost fan nearby cures both. Rails, carts and pipes are iron and do not mind.
+const DEEP_SLOW=.2, SEAR_FREE=10, SEAR_RATE=.005;
+const deepHot=e=>e.y>=S.core.y+1+DEEP_Y&&S.tk[e.y*WW+e.x]>=T_HOT;
+let seizeT=-99, searT=-99;
+const HOT_JAM='heat: above 60 °C a belt or lift seizes. A Frost fan within 4 tiles keeps it running, or use Rails and a Mine cart';
+function seized(e){
+  if(!deepHot(e)){ if(e.jam===HOT_JAM) e.jam=null; return false; }
+  e.jam=HOT_JAM;
+  if(e.items.length&&S.time-seizeT>90){seizeT=S.time;toast('A '+(e.type==='lift'?'lift':'belt')+' in the Emberdeep has seized in the heat. Belts and lifts will not carry in air of 60 °C or more: stand a Frost fan within 4 tiles, or haul with Rails and a Mine cart, which do not mind the heat.',true);}
+  return true;
+}
 function drawPower(e){
   const n=netOf(e);
   if(!n){e.np=true;e.st='No power: put it inside a pylon\'s shaded area';return 0;}
@@ -1583,6 +1595,7 @@ let blastFlash=0;
 function tickEnt(e,dt){
   switch(e.type){
     case 'belt': case 'lift': {
+      if(seized(e)) break;
       const v=(e.type==='belt'?1.8:1.5)*(has('fast_belts')?1.6:1), its=e.items;
       for(let k=0;k<its.length;k++){
         const lim=k===0?1:its[k-1].p-GAP;
@@ -1609,6 +1622,7 @@ function tickEnt(e,dt){
       break;
     }
     case 'splitter': { // a belt with two ways out: straight on, and up into whatever stands directly above it
+      if(seized(e)) break;
       const v=1.8*(has('fast_belts')?1.6:1), its=e.items;
       for(let k=0;k<its.length;k++){const lim=k===0?1:its[k-1].p-GAP; if(lim>its[k].p) its[k].p=Math.min(its[k].p+v*dt,lim);}
       if(its.length&&its[0].p>=1){
@@ -1641,13 +1655,14 @@ function tickEnt(e,dt){
       if(e.outN>=4){e.st='Output blocked: nothing takes it';break;}
       const free=bt===COAL;
       let rate=1;
-      if(el){rate=drawPower(e);if(!rate)break;}
+      const hot=el&&deepHot(e);
+      if(el){rate=drawPower(e);if(!rate)break;if(hot)rate*=DEEP_SLOW;}
       else{
         if(!free&&e.fuel<=0){e.st='Needs coal (F to insert)';break;}
         rate=burnAir(e,.01*dt);
         if(rate<.05){e.st='Smothered: no oxygen for its fire';break;}
       }
-      e.on=true; e.st=(rate<.95?(el?'Short of power (':'Short of air (')+Math.round(rate*100)+'% speed) · ':'')+(quarry?'Quarrying plain stone, at half speed':'Mining '+TP[bt].n.toLowerCase());
+      e.on=true; e.st=(hot?'Overheating ('+Math.round(rate*100)+'% speed): a Frost fan within 4 tiles cools it · ':rate<.95?(el?'Short of power (':'Short of air (')+Math.round(rate*100)+'% speed) · ':'')+(quarry?'Quarrying plain stone, at half speed':'Mining '+TP[bt].n.toLowerCase());
       if(!el)lowAir(e,rate,dt);
       e.t+=dt*rate;
       if(e.t>=DRILL_T*(el?.5:1)*(quarry?2:1)*(has('mining')?.7:1)){
@@ -1771,10 +1786,11 @@ function tickEnt(e,dt){
       // ...and it leaves a floor of each: other gases drifting in can hold the pressure up while the nitrogen or oxygen itself runs out
       if(e.f==='n'&&near(i=>pp(S.gn,i))<.5){e.st='Too little nitrogen left here: the pump waits for the air to mix back';break;}
       if(e.f==='o'&&near(i=>pp(S.go,i))<.18){e.st='Too little oxygen left here: fires are using it and the pump waits for the air to mix back. It fills fastest right beside a Galvanic still';break;}
-      const rate=drawPower(e); if(!rate) break;
+      let rate=drawPower(e); if(!rate) break;
+      const hot=deepHot(e); if(hot) rate*=DEEP_SLOW;
       const want=(e.f==='w'?.3:1)*dt*rate, got=takeGas(e.x,e.y,e.f,want,1);
       e.acc+=got; e.on=got>0; if(got>0) e.lastT=S.time;
-      e.st=got>want*.05?'Pumping '+GAS_N[e.f].toLowerCase():got>0?'Almost no '+GAS_N[e.f].toLowerCase()+' left here':'No '+GAS_N[e.f].toLowerCase()+' nearby';
+      e.st=(hot?'Overheating (20% speed): a Frost fan within 4 tiles cools it · ':'')+(got>want*.05?'Pumping '+GAS_N[e.f].toLowerCase():got>0?'Almost no '+GAS_N[e.f].toLowerCase()+' left here':'No '+GAS_N[e.f].toLowerCase()+' nearby');
       const unit=e.f==='w'?1:CAN_KG;
       if(e.acc>=unit){e.acc-=unit;e.out=e.f==='w'?'water':GAS_CAN[e.f];e.outN++;}
       break;
@@ -1909,7 +1925,7 @@ function checkOrder(){
 }
 function orderHint(){
   const r=S.rank||0;
-  if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor, all along it. Dig a shaft two blocks wide (Blasting charges are quicker) and line it with <b>Lifts</b> all the way, about 45 of them: a Lift is a ladder, and without one you cannot climb back out. Take <b>Spark pylons</b> and a <b>Spark drill</b> down. An <b>Echo sensor</b> shows the caves in your way: one full of gas will spill into the hall. Its air is scalding CO₂: work in dashes of about 40 seconds, or wall off a small room down there with blocks and put in it a <b>Frost fan</b> (Tab) to cool the air, a <b>Gas pump</b> set to CO₂ to bottle the bad air and an <b>Air vent</b> fed oxygen canisters. <b>Emberite vein</b> glows in the floor between the magma: only a drill bites it, and a Smelter turns the ore into ingots. <b>V</b> opens the map.';
+  if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor, all along it. Dig a shaft two blocks wide and line it with <b>Lifts</b> all the way, about 45: a Lift is a ladder. An <b>Echo sensor</b> shows gas caves in your way. Down there the air is 80 °C and dead: you last about 25 seconds, belts and lifts seize, and Spark drills and pumps crawl. A <b>Frost fan</b> (Tab, 40 kW) cures all three within 4 tiles, so run <b>Spark pylons</b> down and stand one at the foot of the shaft. <b>Emberite vein</b> lies in patches along the floor: only a drill bites it. The raw ore is searing, and more than 10 in your pack burns you: lay <b>Rails</b> with a <b>Cart stop</b> at each end, so a <b>Mine cart</b> takes it from the drill to the Lift, and smelt it up in the hall.';
   if(r===1) return '<b>Ember plate</b> takes 2 Emberite ingots, 2 iron plates and 1 CO₂ canister on a Clockwork bench (<b>Q</b>). A Vent cap on the Carbon vent fills CO₂ canisters. <b>Pipes</b> (Tab) carry canisters and water casks from a pump, cap or drill straight to a machine, with no belt.';
   if(r===2) return '<b>Thermocells</b> take 2 Emberite ingots, 1 Frost coil and 1 methane canister. A <b>Vent cap</b> on a Methane vent fills methane canisters. If your vent is far from the hall, lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end (<b>Q</b> sets one to load, one to unload) and put a <b>Mine cart</b> on them to haul the canisters home.';
   if(r===3) return '<b>A Deep core sets only in heat:</b> its bench must stand in air of '+HOT_BENCH+' °C or more, so build it in the Emberdeep, away from any Frost fan. It takes 2 Ember plate, 1 Thermocell and 2 Rune cores. Send the parts down and the cores up by Lift, belt, pipe or cart. <b>B</b> copies a group of machines to stamp down again.';
@@ -3322,6 +3338,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.19.2',date:'2026-12-26',notes:[
+    "The Emberdeep is now very hard without a Frost fan. Its air is 80 °C, so you last about 25 seconds. Down there in air of 60 °C or more, belts, lifts and splitters seize, and Spark drills and Gas pumps run at one fifth speed. A Frost fan within 4 tiles cures all of it.",
+    "Raw Emberite ore is searing: more than 10 pieces in your pack burns you, faster the more you carry, and if you pass out the extra is lost. Ingots are safe. Let a drill hand the ore to a Mine cart and a cooled Lift carry it up.",
+    "Rails, Mine carts and pipes do not mind the heat, so a cart is the way to move things along the Emberdeep floor.",
+    "Emberite vein now lies in separate patches of 60 ore a tile, so the drill moves along the floor and the haul grows. This applies to new worlds and to older worlds that have not yet been given their Emberdeep.",
+    "The first deep work hint, and the Frost fan, Mine cart and Emberite ore descriptions, explain the new rules.",
+  ]},
   {v:'0.19.1',date:'2026-12-26',notes:[
     "The Emberdeep's heat is gentler: you now have about 40 seconds down there before it takes you, not 13. Its rock is 68 °C, still hot enough for Deep cores.",
     "Emberite vein now holds 120 ore a tile, not 40, so a drill is not used up in under a minute. This applies to new worlds and to older worlds that have not yet been given their Emberdeep.",
@@ -4090,16 +4113,21 @@ function breathe(dt){
   if(S.wa[i]<.5&&pres(i)>=1.5&&S.time-(p.denseT||-999)>300&&!nearAirVent()&&!squeezed()&&!inSealedRoom()){p.denseT=S.time;toast('The air here is dense: '+pres(i).toFixed(1)+' bar. If you have just walled this space in, your blocks squeezed its air: open a gap for a moment to let it out. If not, something is adding gas: cap spilling vents, and bottle or pick up stills. It harms from '+O2_TOXIC+' bar of oxygen or '+P_CRUSH+' bar in all.',true);}
   if(prob==='CO₂ poisoning'&&co2>=.5&&S.time-(p.deadT||-999)>120){p.deadT=S.time;toast('Dead air: this is almost pure CO₂ and you can hold your breath for only a few seconds. Climb out now. A Gas pump set to CO₂ clears a pocket like this; an Air candle adds oxygen but does not take the CO₂ away.',true);}
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
-  if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+8)/20; // 68 °C gives about 40 seconds, 100 °C about 14
+  if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+8)/20; // 80 °C gives about 25 seconds, 110 °C about 11
+  // raw Emberite ore is searing hot: a few pieces can be carried, a pack full of it burns the dwarf
+  const sear=have('ember_ore')-SEAR_FREE;
+  if(sear>0){ p.hp-=dt*SEAR_RATE*sear;
+    if(S.time-searT>25){searT=S.time;toast('Emberite ore is searing through your pack: you carry '+have('ember_ore')+', and more than '+SEAR_FREE+' burns you, faster the more there is. Leave it in a chest. Let a drill hand it to a Mine cart, and a cooled Lift carry it up to a Smelter: ingots are safe to hold.',true);sfx('warn');} }
   if(ok){
     const got=takeGas(hx,hy,'o',BREATH*dt,0); addGas(hx,hy,'c',got);
-    p.breath=Math.min(1,p.breath+dt*.3); p.hp=Math.min(1,p.hp+dt*.03);
+    p.breath=Math.min(1,p.breath+dt*.3); if(sear<=0) p.hp=Math.min(1,p.hp+dt*.03);
   } else {
     p.breath=Math.max(0,p.breath-dt/45*(prob==='CO₂ poisoning'?co2Drain(co2):1));
     if(p.breath<=0) p.hp-=dt*.1;
   }
   if(p.hp<=0){
     p.x=S.core.x+2.15; p.y=S.core.y-.75; p.vx=p.vy=0; p.hp=.4; p.breath=1;
+    if(have('ember_ore')>SEAR_FREE) takeInv('ember_ore',have('ember_ore')-SEAR_FREE); // the searing ore is left where the dwarf fell
     // being carried home costs something: a quarter of every raw material spills on the way
     let lost=0; for(const id of ['coal','iron_ore','copper_ore','stone','iron_plate','copper_plate','brick','water']){const n=Math.floor(have(id)/4);if(n){takeInv(id,n);lost+=n;}}
     toast('You passed out and woke at the Great Forge'+(lost?', and '+lost+' raw materials spilled from your pack on the way.':'.'),true);

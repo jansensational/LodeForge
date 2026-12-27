@@ -64,5 +64,6 @@ The most useful things to tell us:
 - **Blueprints:** press **B** on one corner of a group of machines, then **B** on the opposite corner. Right mouse stamps the copy from your pack. Esc drops it.
 - **Pipes:** carry water casks and gas canisters with no belt. Point a pump, Vent cap or drill at a pipe; every machine touching the run is fed.
 - **Mine carts:** lay Rails, put a Cart stop at each end (**Q** switches load and unload), and place a Mine cart on the rails.
-- **Gnawers:** from stage 4, beetles chew belts loose in the dark. Torches keep them away. Left mouse strikes one.
+- **Gnawers:** from stage 4, beetles chew belts loose in the dark. Torches keep them away. Left mouse strikes one. The hint tells you where a chewed piece is missing.
+- **Wood:** cave mushrooms do not grow back. A lit, watered Glowmoss planter grows Stalkwood: press E on it.
 - **After the Heart:** the Forge asks for five deep works from the Emberdeep, a hot cavern about 38 blocks under the hall, and then sends orders without end. Its roof is unbreakable magma rock, cracked only within 8 blocks of the Forge, and its ore lies 20 blocks and more from there. The Emberdeep is 80 °C: take a Frost fan, or belts and lifts seize and drills crawl. Raw Emberite ore burns you if you carry more than 10, so haul it by Mine cart and Lift.

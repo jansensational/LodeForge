@@ -4,6 +4,13 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.19.4 · 26 Dec 2026
+
+- Glowmoss planters now grow Stalkwood: about one every 45 seconds under a Mote lamp, slower by torchlight, up to 8 at a time. Press E on the planter to take it. Cave mushrooms never grew back, so wood for pylons, rails and chests could run out for good.
+- New hint, Chewed loose: when a Gnawer takes a Lift, Belt, Pipe or Rail out of a line, the hint says where the gap is until you put the piece back. A chewed Lift used to stop Lodestone with no sign of why.
+- A Steam engine on a dry pipe now says a drill on aquifer rock must point into the pipe and have coal.
+- Played a whole fresh game from stage 1 to the crown with no granted materials: about 73 minutes to the Lodestone heart and 112 minutes to the crown.
+
 ## v0.19.3 · 26 Dec 2026
 
 - The roof of the Emberdeep is now magma rock that no pick breaks. It is cracked open only under the Great Forge: dig your shaft within 8 blocks of the Forge.

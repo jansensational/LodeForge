@@ -1,12 +1,10 @@
 {
-  "version": "0.19.3",
+  "version": "0.19.4",
   "date": "2026-12-26",
   "notes": [
-    "The roof of the Emberdeep is now magma rock that no pick breaks. It is cracked open only under the Great Forge: dig your shaft within 8 blocks of the Forge.",
-    "Emberite veins now lie 20 blocks and more from the shaft, so the ore has a long, hot way back: lay Rails and run a Mine cart, with a Frost fan at each end.",
-    "The first deep work hint explains all of this step by step.",
-    "The heat warning in the Emberdeep now says how long you have and that a Frost fan cools the air (it used to say to go lower, which is wrong down there).",
-    "A Steam engine fed by a pipe that runs dry now says to check the drill at the far end for coal.",
-    "Replayed all five deep works with Frost fans, a cart line, lifts and pipes: about 65 minutes from the first shaft block to the crown."
+    "Glowmoss planters now grow Stalkwood: about one every 45 seconds under a Mote lamp, slower by torchlight, up to 8 at a time. Press E on the planter to take it. Cave mushrooms never grew back, so wood for pylons, rails and chests could run out for good.",
+    "New hint, Chewed loose: when a Gnawer takes a Lift, Belt, Pipe or Rail out of a line, the hint says where the gap is until you put the piece back. A chewed Lift used to stop Lodestone with no sign of why.",
+    "A Steam engine on a dry pipe now says a drill on aquifer rock must point into the pipe and have coal.",
+    "Played a whole fresh game from stage 1 to the crown with no granted materials: about 73 minutes to the Lodestone heart and 112 minutes to the crown."
   ]
 }

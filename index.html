@@ -374,7 +374,7 @@ const DESC = {
   coal:'Fuel for Burner drills, Smelters and Steam engines. F on the machine loads 5; Shift+F fills its tank. Coal on a belt drops into a burner directly beneath it, so one belt over a row of machines feeds them all.',
   copper_ore:'A Smelter turns it into copper plate.', iron_ore:'A Smelter turns it into iron plate.',
   lode_ore:'Drilled from the Lodestone vein under the hall. Too heavy to carry: a Lift and Belts take it to the Great Forge, which smelts it into ingots.', lode_ingot:'The core of a Lodestone heart: each heart takes four.',
-  wood:'Stalkwood from cave mushrooms. Places as planks, and is used in crafting.',
+  wood:'Stalkwood from cave mushrooms. Places as planks, and is used in crafting. The mushrooms do not grow back, but a working Glowmoss planter grows more (E on the planter).',
   brick:'Building block and crafting material.',
   iron_plate:'Crafting material.', copper_plate:'Crafting material.', gear:'Crafting material.', circuit:'Crafting material.',
   cell:'Made on a Clockwork bench. The Great Forge asks for them in stage 3, and Lodestone hearts are built around them.',
@@ -409,7 +409,7 @@ const DESC = {
   ventcap:'Place on top of a vent to bottle its gas instead of letting it into the cave. It also draws back the gas the vent has already spilled nearby, so the air around a capped vent clears in a few minutes.',
   gasgen:'Burns methane or hydrogen canisters: 110 kW, a minute and a half per canister at full load. Needs oxygen but no water and no coal line, so it can stand anywhere. Hydrogen leaves only steam.',
   sensor:'Reveals the rock and caves around it.',
-  planter:'Turns CO₂ back into oxygen. Needs light (a torch or Mote lamp nearby) and water (a pool beside it or casks). Under a Mote lamp one planter gives back the oxygen of about two fires.',
+  planter:'Turns CO₂ back into oxygen. Needs light (a torch or Mote lamp nearby) and water (a pool beside it or casks). Under a Mote lamp one planter gives back the oxygen of about two fires. While it works it also grows Stalkwood, about one every 45 seconds under a lamp: E takes it.',
   monitor:'Reads the air of the whole room it stands in: every gas, pressure and temperature. Needs power.',
   airlock:'A powered door: you walk through, gas and water never do. Stack them to fill a corridor.',
   can_o2:'Bottled oxygen. Release it with an Air vent.', can_co2:'Bottled CO₂. Release it with an Air vent, beside planters for instance.',
@@ -1201,6 +1201,7 @@ const kwOf=e=>(e.type==='assembler'&&ASM[e.r]&&ASM[e.r].kw)||CONSUMER[e.type];
 // The Emberdeep is hard on machines: in air of 60 °C or more down there belts, lifts and splitters seize,
 // and Spark drills and pumps crawl. A Frost fan nearby cures both. Rails, carts and pipes are iron and do not mind.
 const DEEP_CRACK=8, DEEP_FAR=20; // the way down is within 8 blocks of the Forge; the Emberite starts 20 blocks out
+const PLANT_WOOD=45, PLANT_WOOD_MAX=8;
 const DEEP_SLOW=.2, SEAR_FREE=10, SEAR_RATE=.005;
 const deepHot=e=>e.y>=S.core.y+1+DEEP_Y&&S.tk[e.y*WW+e.x]>=T_HOT;
 let seizeT=-99, searT=-99;
@@ -1437,6 +1438,7 @@ function spawnBug(){
     for(let y=cy-8;y<=cy+4;y++) if(!bugSolid(x,y)&&bugSolid(x,y+1)&&!litAt(x,y)&&S.wa[y*WW+x]<.3){ bugs.push({x:x+.5,y:y+1,dir:Math.random()<.5?-1:1,t:0,tg:null,look:0,life:240,fed:false,fall:0}); return true; } }
   return false;
 }
+function chewedGap(){ if(!S.chewed||!S.chewed.length) return null; S.chewed=S.chewed.filter(c=>!entAt(c.x,c.y)&&!TP[tileAt(c.x,c.y)].solid); return S.chewed[0]||null; } // a gap closes when anything is put back there
 function tickBugs(dt){
   if(bugsFor!==S.tiles){bugsFor=S.tiles;bugs=[];bugT=60;lightsT=0;}
   if(S.goal<3) return;
@@ -1458,7 +1460,7 @@ function tickBugs(dt){
       if(S.ents.get(b.tg.y*WW+b.tg.x)!==b.tg||litAt(b.tg.x,b.tg.y)){b.tg=null;b.t=0;continue;}
       b.t+=dt; b.chew=true;
       if(b.t>1&&S.time-bugSay>45){bugSay=S.time;const dx=b.tg.x-S.core.x;toast('A Gnawer is chewing a '+IT[b.tg.type].n+' '+Math.abs(dx)+' blocks '+(dx<0?'west':'east')+' of the Forge. Strike it (left mouse), or light that stretch with a Torch.',true);}
-      if(b.t>=BUG_GNAW){ const e=b.tg, nm=IT[e.type].n; removeEnt(e); toast('A Gnawer chewed a '+nm+' loose: it is back in your pack. Light keeps them away.',true); b.fed=true;b.tg=null;b.t=0;b.life=Math.min(b.life,8); }
+      if(b.t>=BUG_GNAW){ const e=b.tg, nm=IT[e.type].n; (S.chewed=S.chewed||[]).push({x:e.x,y:e.y,t:e.type}); if(S.chewed.length>12)S.chewed.shift(); removeEnt(e); toast('A Gnawer chewed a '+nm+' loose: it is back in your pack. Light keeps them away.',true); b.fed=true;b.tg=null;b.t=0;b.life=Math.min(b.life,8); }
       continue; }
     b.chew=false; b.t=0;
     const nx=b.x+b.dir*BUG_V*dt, ntx=Math.floor(nx+b.dir*.35);
@@ -1732,7 +1734,7 @@ function tickEnt(e,dt){
         e.heat=canFire?Math.min(1,e.heat+dt/STEAM_WARM):Math.max(0,e.heat-dt/30);
       }
       if(e.fuel<=0){e.st=e.type==='gasgen'?'Needs methane or hydrogen canisters (F)':'Needs coal (F to insert)';break;}
-      if(boiler&&e.water<=.01){e.st=pipeFed(e)?'Boiler dry: its pipe brings no water. See that the drill at the far end still has coal':'Boiler dry: stand it in a pool or feed water casks (F). A drill on the aquifer rock just west of the Forge brings up casks without end';break;}
+      if(boiler&&e.water<=.01){e.st=pipeFed(e)?'Boiler dry: its pipe brings no water. A drill on aquifer rock must point its arrow into the pipe and have coal':'Boiler dry: stand it in a pool or feed water casks (F). A drill on the aquifer rock just west of the Forge brings up casks without end';break;}
       if(!n){e.st='Not connected: put it inside a pylon\'s shaded area';break;}
       if(e.air<.05){e.st='Smothered: no oxygen for its fire';e.air=1;break;} // retry next tick
       if(boiler&&e.blockT>0){e.blockT-=dt;e.st='Exhaust blocked: the air above is over '+STEAM_BACKP+' bar, too dense for spent steam to escape';break;}
@@ -1832,11 +1834,14 @@ function tickEnt(e,dt){
       if(!light){e.st='Too dark to grow: needs a lit Mote lamp within 4 tiles, or a torch within 3 at a third of the speed';break;}
       if(e.water<.05) e.water+=takeGas(e.x,e.y,'w',.5,1);
       if(e.water<=0){e.st='Needs water: water casks (F) or a pool beside it';break;}
+      // lit and watered, the moss sends up stalks whether or not there is CO2 to clean: the only stalkwood that grows back
+      e.grow=(e.grow||0)+dt*light; if(e.grow>=PLANT_WOOD&&(e.outN||0)<PLANT_WOOD_MAX){e.grow=0;e.out='wood';e.outN=(e.outN||0)+1;e.water=Math.max(0,e.water-.05);}
+      const wd=e.outN?' · '+e.outN+' stalkwood grown (E takes it)':'';
       const want=PLANT_CO2*light*dt, got=takeGas(e.x,e.y,'c',want,1);
-      if(got<want*.05){e.st='Waiting for CO₂ in the air around it';break;}
+      if(got<want*.05){e.st='Waiting for CO₂ in the air around it'+wd;break;}
       e.water=Math.max(0,e.water-got*.09);
       addGas(e.x,e.y,'o',got*.73);
-      e.on=true; e.st=(light<1?'Dim light · ':'')+'Turning CO₂ into oxygen · '+(got/dt*.73).toFixed(2)+' kg/s';
+      e.on=true; e.st=(light<1?'Dim light · ':'')+'Turning CO₂ into oxygen · '+(got/dt*.73).toFixed(2)+' kg/s'+wd;
       break;
     }
     case 'airlock': {
@@ -3059,6 +3064,7 @@ function nextHint(){
   if(pres(hi)>=1.5&&S.wa[hi]<.5&&S.time%30>=24&&!nearAirVent()&&!squeezed()&&!inSealedRoom()) return '<b>Dense air:</b> '+pres(hi).toFixed(1)+' bar here. If you walled this space in, your blocks squeezed its air: open a gap for a moment to let it out. If not, something is adding gas faster than it can leave: an uncapped vent (a <b>Vent cap</b> bottles it), or a Galvanic still whose oxygen nobody bottles (a <b>Gas pump</b> beside it, or pick the still up when you have enough). The Forge\'s flue bleeds the hall above 1.3 bar, slowly. No harm until oxygen passes '+O2_TOXIC+' bar or the air passes '+P_CRUSH+' bar.';
   if(p.stuffy) return '<b>Stuffy air.</b> CO₂ from fires and vents sinks and pools on the floor, and it is reaching your head. It poisons from 0.1 bar. Walk away from your smelters for a while, stand on something higher, or put your <b>Glowmoss planter</b> to work. '+(forgeFoul()?'Your fires now make more CO₂ than the Great Forge\'s flue can draw off, so even the air beside it is turning bad. <b>Spark drills</b> burn nothing, and CO₂ drains away into any pit or shaft you dig in the floor.':'The air beside the <b>Great Forge</b> stays clean.');
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
+  const gap=chewedGap(); if(gap&&S.time%30<22){const dx=gap.x-S.core.x,dy=gap.y-S.core.y-1; return '<b>Chewed loose:</b> a Gnawer took a '+IT[gap.t].n+' out of a line '+(dx?Math.abs(dx)+' block'+(Math.abs(dx)>1?'s ':' ')+(dx<0?'west':'east')+' of the Forge':'at the Forge')+(dy>0?', '+dy+' below the hall floor':dy<-1?', '+(-dy-1)+' above the floor':'')+', and it is still missing. Whatever that line carried has stopped. Put the '+IT[gap.t].n+' back and light the spot with a Torch.';}
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
   if(S.won) return orderHint();
   if(S.goal===0&&!types.has('drill')) return '<b>Start:</b> walk east to the pale <b>iron outcrop</b>. Select the Burner drill (1) and right-click to place it on top of the ore. Press <b>F</b> on it to load coal.';
@@ -3260,7 +3266,7 @@ function updateTip(){
       case 'sensor': h=`<div class="t">Echo sensor</div><div class="m">${e.st||''}</div>`;break;
       case 'airlock': h=`<div class="t">Rune airlock</div><div class="s">${e.st||''}</div><div class="m">${netLine(e)}</div><div class="m">Stack them to fill a corridor. Gas and water never pass while it has power. A belt or machine pushing into it hands its items straight through to whatever stands on the far side.</div>`;break;
       case 'monitor': h=`<div class="t">Gas monitor</div><div class="s">${e.st||''}</div>${e.room?roomLines(e.room):''}<div class="m">${netLine(e)}</div>`;break;
-      case 'planter': h=`<div class="t">Glowmoss planter</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(2)} · photosynthesis: CO₂ + water + light → oxygen</div><div class="m">F insert water casks</div>`;break;
+      case 'planter': h=`<div class="t">Glowmoss planter</div><div class="s">${e.st||''}</div><div class="m">Water ${e.water.toFixed(2)} · photosynthesis: CO₂ + water + light → oxygen</div><div class="m">F insert water casks · E takes the stalkwood it grows</div>`;break;
       case 'belt': h=`<div class="t">Belt → ${dirW}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
       case 'splitter': h=`<div class="t">Splitter → ${dirW} and ↑ up</div>${e.st?`<div class="s">${e.st}</div>`:''}<div class="m">${e.items.length} item(s) · E take</div><div class="m">${e.flt?`Filter: <b>${IT[e.flt].n.toLowerCase()}</b> goes up, everything else goes on`:'Every other item goes up; if one way is full, all take the other'}</div><div class="m">Q filter${e.flt?'':' (off)'}</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
       case 'lift': h=`<div class="t">Lift ${e.dir<0?'↑ up':'↓ down'}</div><div class="m">${e.items.length} item(s) · E take</div>${e.jam?`<div class="s">Jammed: the ${e.jam}</div>`:''}`;break;
@@ -3341,6 +3347,12 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.19.4',date:'2026-12-26',notes:[
+    "Glowmoss planters now grow Stalkwood: about one every 45 seconds under a Mote lamp, slower by torchlight, up to 8 at a time. Press E on the planter to take it. Cave mushrooms never grew back, so wood for pylons, rails and chests could run out for good.",
+    "New hint, Chewed loose: when a Gnawer takes a Lift, Belt, Pipe or Rail out of a line, the hint says where the gap is until you put the piece back. A chewed Lift used to stop Lodestone with no sign of why.",
+    "A Steam engine on a dry pipe now says a drill on aquifer rock must point into the pipe and have coal.",
+    "Played a whole fresh game from stage 1 to the crown with no granted materials: about 73 minutes to the Lodestone heart and 112 minutes to the crown.",
+  ]},
   {v:'0.19.3',date:'2026-12-26',notes:[
     "The roof of the Emberdeep is now magma rock that no pick breaks. It is cracked open only under the Great Forge: dig your shaft within 8 blocks of the Forge.",
     "Emberite veins now lie 20 blocks and more from the shaft, so the ore has a long, hot way back: lay Rails and run a Mine cart, with a Frost fan at each end.",
@@ -3832,7 +3844,7 @@ function serialize(){
   return {v:2,seed:S.seed,tiles:b64(S.tiles),ore:b64(S.ore),seen:b64(S.seen),go:packF(S.go,40,S.tiles),gc:packF(S.gc,40,S.tiles),gm:packF(S.gm,40,S.tiles),gh:packF(S.gh,40,S.tiles),gn:packF(S.gn,40,S.tiles),gs:packF(S.gs,40,S.tiles),wa:packF(S.wa,250,S.tiles),ic:packI(S.ic,S.tiles),tk:packT(S.tk,S.tiles),
     vents:S.vents,core:S.core,ents:[...S.ents.values()],
     player:S.player,inv:S.inv,hotbar:S.hotbar,sel:S.sel,rot:S.rot,lrot:S.lrot,goal:S.goal,delivered:S.delivered,store:S.store,storeTold:!!S.storeTold,n2Told:!!S.n2Told,steamTold:!!S.steamTold,rich:S.rich===2?2:1,
-    unlocked:[...S.unlocked],won:S.won,rank:S.rank|0,orderGot:S.order?S.order.got:null,bugTold:!!S.bugTold,carts:carts().map(c=>({x:c.x,y:c.y,dir:c.dir,inv:c.inv})),cartTold:!!S.cartTold,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
+    unlocked:[...S.unlocked],won:S.won,rank:S.rank|0,orderGot:S.order?S.order.got:null,bugTold:!!S.bugTold,chewed:(S.chewed||[]).slice(-12),carts:carts().map(c=>({x:c.x,y:c.y,dir:c.dir,inv:c.inv})),cartTold:!!S.cartTold,time:S.time,research:S.research,madeDoor:!!S.madeDoor,madeCatwalk:!!S.madeCatwalk};
 }
 // ---------- loading saves safely ----------
 // A save can come from a file someone else made, so nothing in it is trusted. Before a loaded world is used,
@@ -3882,7 +3894,7 @@ function deserialize(d){
   const W={v:2,seed:int(d.seed),tiles:tl,ore:unb64(d.ore),seen:unb64(d.seen),go:unpackF(d.go,40,tl),gc:unpackF(d.gc,40,tl),gm:unpackF(d.gm,40,tl),gh:unpackF(d.gh,40,tl),gn:d.gn?unpackF(d.gn,40,tl):new Float32Array(WW*WH),gs:d.gs?unpackF(d.gs,40,tl):new Float32Array(WW*WH),wa:unpackF(d.wa,250,tl),ic:unpackI(d.ic,tl),tk:unpackT(d.tk,tl),
     vents:(Array.isArray(d.vents)?d.vents:[]).map(cleanVent).filter(Boolean),core,
     ents,player:cleanPlayer(d.player),inv:cleanCounts(d.inv,isItem),hotbar,sel:int(d.sel)%9,rot:num(d.rot)<0?-1:1,lrot:num(d.lrot)>0?1:-1,
-    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,n2Told:!!d.n2Told,steamTold:!!d.steamTold,rich:d.rich===2?2:1,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),rank:Math.max(0,int(d.rank)),orderGot:cleanCounts(d.orderGot,isItem),cartTold:!!d.cartTold,bugTold:!!d.bugTold,
+    goal:Math.max(0,int(d.goal)),delivered:cleanCounts(d.delivered,isItem),store:cleanCounts(d.store,isItem),storeTold:!!d.storeTold,n2Told:!!d.n2Told,steamTold:!!d.steamTold,rich:d.rich===2?2:1,unlocked:new Set((Array.isArray(d.unlocked)?d.unlocked:[]).filter(k=>typeof k==='string'&&ID_RE.test(k))),won:!!d.won&&Math.max(0,int(d.goal))>=GOALS.length,time:num(d.time),rank:Math.max(0,int(d.rank)),orderGot:cleanCounts(d.orderGot,isItem),cartTold:!!d.cartTold,bugTold:!!d.bugTold,chewed:Array.isArray(d.chewed)?d.chewed.filter(c=>c&&Number.isInteger(c.x)&&Number.isInteger(c.y)&&typeof c.t==='string'&&!!IT[c.t]).slice(-12).map(c=>({x:c.x,y:c.y,t:c.t})):[],
     carts:(Array.isArray(d.carts)?d.carts:[]).slice(0,40).filter(c=>c&&typeof c==='object').map(c=>({x:int(c.x,-1),y:int(c.y,-1),dir:num(c.dir)<0?-1:1,p:0,nx:null,ny:null,wait:0,inv:cleanCounts(c.inv,isItem)})).filter(c=>c.x>=0&&c.y>=0&&c.x<WW&&c.y<WH),
     research:{active:isTech(R.active)?R.active:null,prog:cleanCounts(R.prog,isTech)},madeDoor:!!d.madeDoor,madeCatwalk:!!d.madeCatwalk};
   if(!W.won&&!W.tiles.includes(LODE)) placeLode(W); // saves from before v0.7 have no Lodestone
@@ -4206,11 +4218,11 @@ function update(dt){
       const ex=(gn.y-1)*WW+gn.x;
       if(use>0){
         if(gasOpen(gn.x,gn.y-1)&&pres(ex)>STEAM_BACKP||!addGas(gn.x,gn.y-1,'s',use*SPW,105)) gn.blockT=1;
-        else gn.water-=use;
+        else {gn.water-=use; gn.wet=1;}
       }
       gn.fuel=Math.max(0,gn.fuel-burn*ok*GEN_BURN);
       if(gn.fuel<=0) toast('A Steam engine has burnt its last coal and stopped. Load more with Shift+F.',true);
-      else if(gn.water<=.01&&S.time-(gn.dryT||-999)>90){gn.dryT=S.time;toast(pipeFed(gn)?'A Steam engine has boiled dry and stopped: its pipe brings no water. The drill at the far end has most likely run out of coal.':'A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);}
+      else if(gn.water<=.01&&S.time-(gn.dryT||-999)>90){gn.dryT=S.time;toast(pipeFed(gn)&&gn.wet?'A Steam engine has boiled dry and stopped: its pipe brings no water. The drill at the far end has most likely run out of coal.':pipeFed(gn)?'A Steam engine has no water yet: its pipe brings none. A drill on aquifer rock must point its arrow into the pipe and have coal.':'A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);}
       continue;
     }
     gn.air=burnAir(gn,.08*burn);

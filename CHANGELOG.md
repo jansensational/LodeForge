@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.19.1 · 26 Dec 2026
+
+- The Emberdeep's heat is gentler: you now have about 40 seconds down there before it takes you, not 13. Its rock is 68 °C, still hot enough for Deep cores.
+- Emberite vein now holds 120 ore a tile, not 40, so a drill is not used up in under a minute. This applies to new worlds and to older worlds that have not yet been given their Emberdeep.
+- A Spark drill that is short of power now says Short of power, not Short of air.
+- Deep work hints: the first now says to line the shaft with Lifts (about 45) and warns that a gas cave in the way will spill into the hall; the third no longer claims the Methane vent is far to the east; the last says the crown needs two Steam engines kept in coal and water.
+- Handing in one item now reads Delivered 1 item.
+
 ## v0.19.0 · 26 Dec 2026
 
 - The Forge keeps asking after the Heart: five deep works (stages 11 to 15), then orders without end, each a third larger than the last. The goal card shows your Forge rank.

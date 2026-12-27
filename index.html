@@ -548,7 +548,7 @@ const DEEP = [
 ];
 const ORDER_NAMES=['A hall of gears','Runes for the gate','Cold iron','Storm in a bottle','The long forge','Bones of the mountain','A second heart','Deep tribute'];
 const ORDER_POOL=[['gear',60],['circuit',40],['cell',12],['frame',10],['stormcell',8],['frostcoil',6],['can_o2',12],['can_h2',10],['can_gas',8],['emberplate',10],['thermocell',5],['heart',1],['deepcore',2]];
-const DEEP_Y=38, DEEP_AIR_T=75, MAGMA_T=110, HOT_BENCH=60, CHILL_R=4, CHILL_T=20, CHILL_RATE=14;
+const DEEP_Y=38, DEEP_AIR_T=68, MAGMA_T=100, HOT_BENCH=60, CHILL_R=4, CHILL_T=20, CHILL_RATE=14;
 const GOALS = [
   {title:'Kindle the Great Forge', need:{iron_plate:25,copper_plate:25}, unlock:'assembler', text:'Unlocks the Clockwork bench.'},
   {title:'Teach it motion', need:{gear:40,circuit:25}, unlock:'cell', text:'Unlocks Rune cores on the Clockwork bench.'},
@@ -712,7 +712,7 @@ function placeDeep(W){
     const air=inside&&y>=top&&y<floor, m=fbm(x/6,7,sd+502,2), em=fbm(x/5,9,sd+503,2);
     let t=STONE, ore=0;
     if(air) t=AIR;
-    else if(inside&&y===floor){ if(m>.56) t=MAGMA; else if(em>.5){t=EMBER;ore=40;} }
+    else if(inside&&y===floor){ if(m>.56) t=MAGMA; else if(em>.5){t=EMBER;ore=120;} }
     else if(inside&&y===floor+1&&m>.56) t=MAGMA;
     W.tiles[i]=t; W.ore[i]=ore;
     W.go[i]=0;W.gm[i]=0;W.gh[i]=0;W.gs[i]=0;W.wa[i]=0;W.ic[i]=0;W.gc[i]=0;W.gn[i]=0;
@@ -780,7 +780,7 @@ function waterStep(tl,wa,flip,tk,ic){
 const T0=293, CAPW=.3, T_HOT=60;
 // Rock temperature with depth: permafrost near the top of the world (about -14 °C at the very top, 0 °C at
 // depth 25), mild by depth 50, then slowly warmer toward the bottom (about 22 °C in the Forge Hall, 35 °C deep down).
-const rockT=y=>y<50?-15+y*.6:(y>=118+36&&y<=118+48)?85:15+(y-50)*.1; // the band of the Emberdeep is hot rock
+const rockT=y=>y<50?-15+y*.6:(y>=118+36&&y<=118+48)?68:15+(y-50)*.1; // the band of the Emberdeep is hot rock
 function rockField(){const f=new Float32Array(WW*WH);for(let y=0;y<WH;y++)f.fill(rockT(y),y*WW,(y+1)*WW);return f;}
 // ---------- water and steam ----------
 // Water shares its tile's temperature and soaks up far more heat than gas (CW per unit of water).
@@ -1647,7 +1647,7 @@ function tickEnt(e,dt){
         rate=burnAir(e,.01*dt);
         if(rate<.05){e.st='Smothered: no oxygen for its fire';break;}
       }
-      e.on=true; e.st=(rate<.95?'Short of air ('+Math.round(rate*100)+'% speed) · ':'')+(quarry?'Quarrying plain stone, at half speed':'Mining '+TP[bt].n.toLowerCase());
+      e.on=true; e.st=(rate<.95?(el?'Short of power (':'Short of air (')+Math.round(rate*100)+'% speed) · ':'')+(quarry?'Quarrying plain stone, at half speed':'Mining '+TP[bt].n.toLowerCase());
       if(!el)lowAir(e,rate,dt);
       e.t+=dt*rate;
       if(e.t>=DRILL_T*(el?.5:1)*(quarry?2:1)*(has('mining')?.7:1)){
@@ -1909,11 +1909,11 @@ function checkOrder(){
 }
 function orderHint(){
   const r=S.rank||0;
-  if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor, all along it. Dig a shaft two blocks wide (Blasting charges are quicker) and take <b>Lifts</b> and <b>Spark pylons</b> down. Its air is scalding CO₂: work in dashes of 45 seconds, or wall off a small room down there with blocks and put in it a <b>Frost fan</b> (Tab) to cool the air, a <b>Gas pump</b> set to CO₂ to bottle the bad air and an <b>Air vent</b> fed oxygen canisters. <b>Emberite vein</b> glows in the floor between the magma: only a drill bites it, and a Smelter turns the ore into ingots. <b>V</b> opens the map.';
+  if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor, all along it. Dig a shaft two blocks wide (Blasting charges are quicker) and line it with <b>Lifts</b> all the way, about 45 of them: a Lift is a ladder, and without one you cannot climb back out. Take <b>Spark pylons</b> and a <b>Spark drill</b> down. An <b>Echo sensor</b> shows the caves in your way: one full of gas will spill into the hall. Its air is scalding CO₂: work in dashes of about 40 seconds, or wall off a small room down there with blocks and put in it a <b>Frost fan</b> (Tab) to cool the air, a <b>Gas pump</b> set to CO₂ to bottle the bad air and an <b>Air vent</b> fed oxygen canisters. <b>Emberite vein</b> glows in the floor between the magma: only a drill bites it, and a Smelter turns the ore into ingots. <b>V</b> opens the map.';
   if(r===1) return '<b>Ember plate</b> takes 2 Emberite ingots, 2 iron plates and 1 CO₂ canister on a Clockwork bench (<b>Q</b>). A Vent cap on the Carbon vent fills CO₂ canisters. <b>Pipes</b> (Tab) carry canisters and water casks from a pump, cap or drill straight to a machine, with no belt.';
-  if(r===2) return '<b>Thermocells</b> take 2 Emberite ingots, 1 Frost coil and 1 methane canister. The Methane vent is far down the east tunnel: lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end (<b>Q</b> sets one to load, one to unload) and put a <b>Mine cart</b> on them to haul the canisters home.';
+  if(r===2) return '<b>Thermocells</b> take 2 Emberite ingots, 1 Frost coil and 1 methane canister. A <b>Vent cap</b> on a Methane vent fills methane canisters. If your vent is far from the hall, lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end (<b>Q</b> sets one to load, one to unload) and put a <b>Mine cart</b> on them to haul the canisters home.';
   if(r===3) return '<b>A Deep core sets only in heat:</b> its bench must stand in air of '+HOT_BENCH+' °C or more, so build it in the Emberdeep, away from any Frost fan. It takes 2 Ember plate, 1 Thermocell and 2 Rune cores. Send the parts down and the cores up by Lift, belt, pipe or cart. <b>B</b> copies a group of machines to stamp down again.';
-  if(r===4) return '<b>The Forge crown</b> takes 2 Deep cores, 1 Lodestone heart and 4 Ember plate on a Clockwork bench (<b>Q</b>), which needs a full 150 kW.';
+  if(r===4) return '<b>The Forge crown</b> takes 2 Deep cores, 1 Lodestone heart and 4 Ember plate on a Clockwork bench (<b>Q</b>), which needs a full 150 kW for ten seconds at a stretch. Mote coils alone will not do it: give two <b>Steam engines</b> coal and water casks, and keep the water coming, for an engine under load drinks a cask every few seconds.';
   return 'The Great Forge is crowned and now sends <b>orders without end</b>, each a third larger than the last. Rank '+r+'. Anything it is sent beyond the order it keeps for the next one.';
 }
 const hotWhy=e=>S.tk[e.y*WW+e.x]>=HOT_BENCH?null:'A Deep core sets only in heat: this bench must stand in air of '+HOT_BENCH+' °C or more, as in the Emberdeep away from any Frost fan (it is '+Math.round(S.tk[e.y*WW+e.x])+' °C here)';
@@ -2061,7 +2061,7 @@ function insert(e,fill){
     const g=GOALS[S.goal];
     if(!g){ const od=S.order; if(!od){toast('The Forge is complete.');return;}
       let tot=0; for(const k in od.need){const n=Math.min(have(k),od.need[k]-(od.got[k]||0)); if(n>0){takeInv(k,n);od.got[k]=(od.got[k]||0)+n;tot+=n;}}
-      toast(tot?'Delivered '+tot+' items to the Forge':'You carry nothing this order needs'); if(tot)sfx('pick'); hudDirty=true; checkOrder(); return; }
+      toast(tot?'Delivered '+tot+(tot===1?' item':' items')+' to the Forge':'You carry nothing this order needs'); if(tot)sfx('pick'); hudDirty=true; checkOrder(); return; }
     if(S.goal===1&&(have('gear')||have('circuit'))){toast('The Forge wants to see motion: in this stage it takes gears and rune circuits only from a machine. Stand a Clockwork bench beside the Forge with its arrow pointing in, or end a belt at the Forge.',true);return;}
     { const mo={2:'cell',5:'frame',8:'frostcoil'}[S.goal];
       if(mo&&have(mo)&&(S.delivered[mo]||0)<g.need[mo]){toast('In this stage the Forge takes '+IT[mo].n.toLowerCase()+'s only from a machine: point the Clockwork bench\'s arrow at the Forge, or at a belt that ends there. Keep the ones you carry: a later work needs them.',true);return;} }
@@ -2073,7 +2073,7 @@ function insert(e,fill){
       if(n>0){takeInv(k,n);S.delivered[k]=(S.delivered[k]||0)+n;total+=n;}
     }
     if(have(HEAVY)){const n=have(HEAVY);takeInv(HEAVY,n);for(let k=0;k<n;k++)accept(e,HEAVY);total+=n;}
-    if(total){coreFlash=1;toast('Delivered '+total+' items to the Forge');checkGoal();}
+    if(total){coreFlash=1;toast('Delivered '+total+(total===1?' item':' items')+' to the Forge');checkGoal();}
     else toast('You carry nothing the Forge needs right now');
     return;
   }
@@ -3322,6 +3322,13 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.19.1',date:'2026-12-26',notes:[
+    "The Emberdeep's heat is gentler: you now have about 40 seconds down there before it takes you, not 13. Its rock is 68 °C, still hot enough for Deep cores.",
+    "Emberite vein now holds 120 ore a tile, not 40, so a drill is not used up in under a minute. This applies to new worlds and to older worlds that have not yet been given their Emberdeep.",
+    "A Spark drill that is short of power now says Short of power, not Short of air.",
+    "Deep work hints: the first now says to line the shaft with Lifts (about 45) and warns that a gas cave in the way will spill into the hall; the third no longer claims the Methane vent is far to the east; the last says the crown needs two Steam engines kept in coal and water.",
+    "Handing in one item now reads Delivered 1 item.",
+  ]},
   {v:'0.19.0',date:'2026-12-26',notes:[
     "The Forge keeps asking after the Heart: five deep works (stages 11 to 15), then orders without end, each a third larger than the last. The goal card shows your Forge rank.",
     "The Emberdeep: a long hot cavern about 38 blocks under the hall, floored with magma and Emberite vein. Its air is scalding CO₂. New: Emberite ingots, Ember plate, Thermocells, Deep cores (made only in heat) and the Forge crown. Older worlds get the Emberdeep too.",
@@ -4083,7 +4090,7 @@ function breathe(dt){
   if(S.wa[i]<.5&&pres(i)>=1.5&&S.time-(p.denseT||-999)>300&&!nearAirVent()&&!squeezed()&&!inSealedRoom()){p.denseT=S.time;toast('The air here is dense: '+pres(i).toFixed(1)+' bar. If you have just walled this space in, your blocks squeezed its air: open a gap for a moment to let it out. If not, something is adding gas: cap spilling vents, and bottle or pick up stills. It harms from '+O2_TOXIC+' bar of oxygen or '+P_CRUSH+' bar in all.',true);}
   if(prob==='CO₂ poisoning'&&co2>=.5&&S.time-(p.deadT||-999)>120){p.deadT=S.time;toast('Dead air: this is almost pure CO₂ and you can hold your breath for only a few seconds. Climb out now. A Gas pump set to CO₂ clears a pocket like this; an Air candle adds oxygen but does not take the CO₂ away.',true);}
   if(prob==='Crushing pressure') p.hp-=dt*.06*pres(i)/P_CRUSH;
-  if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+20)/20;
+  if(prob==='Scorching heat') p.hp-=dt*.03*(S.tk[i]-T_HOT+8)/20; // 68 °C gives about 40 seconds, 100 °C about 14
   if(ok){
     const got=takeGas(hx,hy,'o',BREATH*dt,0); addGas(hx,hy,'c',got);
     p.breath=Math.min(1,p.breath+dt*.3); p.hp=Math.min(1,p.hp+dt*.03);

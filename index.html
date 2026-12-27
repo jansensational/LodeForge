@@ -548,7 +548,7 @@ const DEEP = [
   {title:'Bind fire and frost', need:{thermocell:10}, unlock:'deepcore', text:'Unlocks Deep cores on the Clockwork bench.',
     msg:'Fire and frost are bound. Clockwork benches can now make Deep cores, but only in heat: the bench must stand in air of 60 °C or more.'},
   {title:'Set the deep cores', need:{deepcore:6}, unlock:'crown', text:'Unlocks the Forge crown on the Clockwork bench.',
-    msg:'The deep cores burn steady. One deep work is left: Clockwork benches can now build the Forge crown (150 kW).'},
+    msg:'The deep cores burn steady. The crown is next: Clockwork benches can now build the Forge crown (150 kW).'},
   {title:'Crown the Forge', need:{crown:2}, unlock:'sunsteel', text:'Unlocks Sunsteel on the Clockwork bench.',
     msg:'The Great Forge is crowned, and it remembers the sun. Two works are left. Clockwork benches can now make Sunsteel, but only in white fire: a sealed room whose air is 50% oxygen or more.'},
   {title:'Light the white fire', need:{sunsteel:6}, unlock:'sungate', text:'Unlocks the Sun gate on the Clockwork bench.',
@@ -1462,7 +1462,7 @@ function tickBugs(dt){
   for(let k=bugs.length-1;k>=0;k--){ const b=bugs[k]; b.life-=dt;
     const tx=Math.floor(b.x), ty=Math.floor(b.y-.01);
     if(b.life<=0||bugSolid(tx,ty)){bugs.splice(k,1);continue;}
-    if(!bugSolid(tx,ty+1)){ b.fall+=9*dt; if(b.fall>=1){b.y+=1;b.fall=0;} continue; } b.fall=0;
+    if(!bugSolid(tx,ty+1)&&!entAt(tx,ty+1)){ /* a machine set into the floor carries it like the floor does */ b.fall+=9*dt; if(b.fall>=1){b.y+=1;b.fall=0;} continue; } b.fall=0;
     const baited=!!b.tg&&b.tg.type==='trap';
     if(litAt(tx,ty)&&!baited) b.life=Math.min(b.life,6); // caught in the light: it scuttles off and is gone
     b.look-=dt;
@@ -3386,6 +3386,13 @@ function showEnd(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.20.1',date:'2026-12-27',notes:[
+    "Hall air: the Great Forge's breath now rides its draught to the fires that are short of air, instead of all coming out at its base. Fires far down the hall are fed as well as fires beside it: in a hall of nine fires the two worst went from about 50% speed to about 68%.",
+    "Where a fire can still burn, you can breathe. The line for Not enough oxygen is now 0.12 bar, the same point where a fire goes out, so your own fires can no longer thin the hall air below what you can breathe.",
+    "Gnawers no longer fall through a machine set into the floor (such as a Gas pump over a pool) and get stuck in the pit below. They walk across it.",
+    "After the deep cores the Forge no longer says one deep work is left: the crown is next, and two more follow it.",
+    "Played on this version: a fresh game from stage 1 through the Heart, all five deep works, Sunsteel and the Sun gate. The Daylight card came at 148 game minutes.",
+  ]},
   {v:'0.20.0',date:'2026-12-27',notes:[
     "A new ending. After the crown the Forge asks for two last works. Sunsteel takes only in white fire: its bench must stand in a sealed room whose air is 50% oxygen or more, filled from an Air vent. Then the Sun gate (150 kW): send one to the Forge and the way up to daylight stands open. Orders without end follow as before.",
     "New machine, the Gnawer trap (Tab: 4 iron plates, 2 gears, 2 coal). It lures every Gnawer within 30 blocks on its level, even through light, and catches it. E takes the brightsalt from the shells.",
@@ -4150,19 +4157,19 @@ function bindEvents(){
 // ---------- loop ----------
 let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 // What the body cares about is each gas's partial pressure (1 kg per tile is about 1 bar; normal air is
-// 0.21 bar oxygen + 0.79 bar nitrogen). Below about 0.14 bar of oxygen you suffocate. Oxygen above 1.6 bar
+// 0.21 bar oxygen + 0.79 bar nitrogen). Below about 0.12 bar of oxygen you suffocate (a fire goes out there too, so where a fire still burns you can breathe). Oxygen above 1.6 bar
 // is acutely toxic (the divers' limit). CO2 above 0.1 bar (10%) poisons. Nitrogen is harmless but takes up room:
 // a space full of nitrogen has no oxygen in it. At 4 bar total the pressure itself crushes, even while
 // holding your breath.
 // Air at 60 °C or more scorches: it hurts, and you hold your breath rather than breathe it.
-const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
+const O2_TOXIC=1.6, O2_MIN=.12, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
 // CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
 // from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
 const STEAM_KEEP=.1, POOL_GAIN=5, HALL_COOL=38, HALL_COOL_K=.12; // in the hall the chimney takes most spent steam before it rains into pits and shafts, and carries off heat above HALL_COOL
 let draughtSet=new Set();
 let draught=[], draughtT=0, draughtB=0; const DRAUGHT_X=95, DRAUGHT_UP=16, DRAUGHT_K=.006, CO2_DRAW=.6, CO2_FLOOR=.06; // the draught also strips CO2 that has pooled in the hall: nothing below CO2_FLOOR bar, then faster the thicker it lies
 const FORGE_N2=1.2; // kg of nitrogen a second, at most
-const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.15; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
+const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.15; let hallO2=FORGE_O2_FULL, forgeO=0; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
 const co2Drain=c=>clamp((c-.06)/.14,.25,1);
 function airProblem(i){
   const o=pp(S.go,i), P=pres(i);
@@ -4219,9 +4226,12 @@ function update(dt){
   while(simT>=.1){simT-=.1;gasStep();waterStep(S.tiles,S.wa,waterFlip^=1,S.tk,S.ic);}
   if(boilFx.length){const p=S.player;for(const i of boilFx){const x=i%WW,y=(i/WW)|0;if(Math.random()<.15&&Math.abs(x-p.x)<30&&Math.abs(y-p.y)<20&&S.seen[i])puff(x+.5,y+.8,'s');}boilFx=[];}
   tickVents(dt);
-  // The Forge breathes oxygen only while the air around it is short of it: full rate below 0.19 bar, tapering to
-  // nothing at FORGE_O2_FULL. It tops the hall up to normal air and stops, so an idle hall does not pressurise.
-  addGas(S.core.x,S.core.y-1,'o',FORGE_O2*clamp((FORGE_O2_FULL-localO2(S.core.x,S.core.y-1))/.03,0,1)*dt);
+  // The Forge breathes oxygen only while the air is short of it: full rate below 0.19 bar, tapering to nothing at
+  // FORGE_O2_FULL. It tops the hall up to normal air and stops, so an idle hall does not pressurise. It goes by the
+  // thinner of its own air and the air at the hungriest fire along its draught (hallO2), and its breath rides that
+  // draught to the fires that are short, so fires far down the hall are fed as well as fires beside it.
+  { const cx=S.core.x, cy=S.core.y-1, r=FORGE_O2*clamp((FORGE_O2_FULL-Math.min(localO2(cx,cy),hallO2))/.03,0,1)*dt;
+    if(hallO2<FORGE_O2_FULL&&draught.length) forgeO+=r; else addGas(cx,cy,'o',r); }
   // ...and it draws nitrogen up from the deep when the hall has been thinned (by bottling it, or by opening a pocket
   // of dead air and pumping that out), so the hall settles back to ordinary air at about 1 bar
   { const cx=S.core.x, cy=S.core.y-1; if(gasOpen(cx,cy)){const i=cy*WW+cx, pn=pp(S.gn,i);
@@ -4245,7 +4255,13 @@ function update(dt){
   if(draughtB>=.5){ for(const i of draught){const P=pres(i); if(P>1.3){const f=Math.min(.1,(P-1.3)*DRAUGHT_K*draughtB), fc=Math.min(.3,3*f);
       S.go[i]*=1-f;S.gn[i]*=1-f;S.gc[i]*=1-fc;S.gm[i]*=1-f;S.gh[i]*=1-f;S.gs[i]*=1-f;}
       const pc=pp(S.gc,i); if(pc>CO2_FLOOR) S.gc[i]*=1-Math.min(.15,CO2_DRAW*(pc-CO2_FLOOR)*draughtB);
-      const Th=S.tk[i]; if(Th>HALL_COOL) S.tk[i]=Th-(Th-HALL_COOL)*Math.min(.5,HALL_COOL_K*draughtB);} draughtB=0; }
+      const Th=S.tk[i]; if(Th>HALL_COOL) S.tk[i]=Th-(Th-HALL_COOL)*Math.min(.5,HALL_COOL_K*draughtB);}
+    { const fs=[]; let lo=FORGE_O2_FULL; // the Forge's breath, shared among the fires its draught reaches that are short of air
+      for(const e of S.ents.values()) if((e.type==='furnace'||e.type==='drill'||e.type==='generator'||e.type==='gasgen')&&(e.on||(e.st&&e.st.startsWith('Smothered')))){
+        const i=e.y*WW+e.x; if(!draughtSet.has(i)&&!draughtSet.has(i-WW)) continue; const o=localO2(e.x,e.y); if(o<.19){fs.push(e); if(o<lo) lo=o;} }
+      if(forgeO>0){ const a=forgeO/(fs.length+1); for(const e of fs) addGas(e.x,e.y,'o',a); addGas(S.core.x,S.core.y-1,'o',a); }
+      hallO2=lo; forgeO=0; }
+    draughtB=0; }
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
   updateDoors();
   monT-=dt; if(monT<=0||!mon){monT=1;scanMonitors();}

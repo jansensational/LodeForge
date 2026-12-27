@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.20.1 · 27 Dec 2026
+
+- Hall air: the Great Forge's breath now rides its draught to the fires that are short of air, instead of all coming out at its base. Fires far down the hall are fed as well as fires beside it: in a hall of nine fires the two worst went from about 50% speed to about 68%.
+- Where a fire can still burn, you can breathe. The line for Not enough oxygen is now 0.12 bar, the same point where a fire goes out, so your own fires can no longer thin the hall air below what you can breathe.
+- Gnawers no longer fall through a machine set into the floor (such as a Gas pump over a pool) and get stuck in the pit below. They walk across it.
+- After the deep cores the Forge no longer says one deep work is left: the crown is next, and two more follow it.
+- Played on this version: a fresh game from stage 1 through the Heart, all five deep works, Sunsteel and the Sun gate. The Daylight card came at 148 game minutes.
+
 ## v0.20.0 · 27 Dec 2026
 
 - A new ending. After the crown the Forge asks for two last works. Sunsteel takes only in white fire: its bench must stand in a sealed room whose air is 50% oxygen or more, filled from an Air vent. Then the Sun gate (150 kW): send one to the Forge and the way up to daylight stands open. Orders without end follow as before.

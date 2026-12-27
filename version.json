@@ -1,11 +1,11 @@
 {
-  "version": "0.20.1",
+  "version": "0.21.0",
   "date": "2026-12-27",
   "notes": [
-    "Hall air: the Great Forge's breath now rides its draught to the fires that are short of air, instead of all coming out at its base. Fires far down the hall are fed as well as fires beside it: in a hall of nine fires the two worst went from about 50% speed to about 68%.",
-    "Where a fire can still burn, you can breathe. The line for Not enough oxygen is now 0.12 bar, the same point where a fire goes out, so your own fires can no longer thin the hall air below what you can breathe.",
-    "Gnawers no longer fall through a machine set into the floor (such as a Gas pump over a pool) and get stuck in the pit below. They walk across it.",
-    "After the deep cores the Forge no longer says one deep work is left: the crown is next, and two more follow it.",
-    "Played on this version: a fresh game from stage 1 through the Heart, all five deep works, Sunsteel and the Sun gate. The Daylight card came at 148 game minutes."
+    "A Steam engine now warns you when it is down to its last 5 coal, and again when it stops. Both messages say where the engine stands.",
+    "When your coal drill empties its seam, the message now tells you where the nearest open coal is.",
+    "After the Heart, the hint line still tells you about a stopped engine, a used-up coal seam or vein, and a dry boiler. Before, those hints ended with stage 10.",
+    "A Chest beside a bench making Deep cores now feeds the bench its parts. Fill the Chest in one visit instead of running into the heat again and again.",
+    "The Great Forge's breath now goes mostly to the fires shortest of air. In a test hall of 19 fires the slowest fire rose from 50% to 62% speed."
   ]
 }

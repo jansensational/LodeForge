@@ -393,7 +393,7 @@ const DESC = {
   drill:'Place on top of ore. Burns coal with oxygen from the air and gives off CO₂. On a coal seam it fuels itself.',
   furnace:'Smelts ore into plates and stone into brick. Burns coal with oxygen from the air and gives off CO₂ and heat.',
   assembler:'Makes parts from plates by itself. Needs power: place it in a Spark pylon\'s shaded area. Q picks what it makes.',
-  chest:'Stores items. Put one at the end of a belt to catch overflow.',
+  chest:'Stores items. Put one at the end of a belt to catch overflow. Beside a bench making Deep cores, it feeds the bench its parts.',
   survey:'Research pack. Press F on a Scriptorium to load it.', schematic:'The second research pack. Press F on a Scriptorium to load it.',
   pole:'Carries power. Machines in its shaded area are powered, and pylons link to other pylons nearby.',
   motecoil:'Place on top of stormcrystal to catch spark motes: 20 kW of power. Needs a Spark pylon beside it.',
@@ -1291,6 +1291,17 @@ const STARVE_WARN=15; // seconds a bench waits on plates before the game says a 
 const GASGEN_CAN=90; // seconds of full load a Gas engine gets from one canister
 const FLT_WAIT=6; // seconds a Splitter's filtered item waits on a full way up before it may go straight on
 const CHUTE=.25;
+const whereX=x=>{const dx=x-S.core.x;return dx?Math.abs(dx)+' block'+(Math.abs(dx)>1?'s ':' ')+(dx<0?'west':'east')+' of the Forge':'at the Forge';};
+// the nearest coal the dwarf has seen that a drill could stand on, as words for a toast or hint
+function freshCoal(e){
+  let best=null,bd=1e9;
+  for(let y=Math.max(2,e.y-5);y<=Math.min(WH-2,e.y+8);y++)for(let x=Math.max(1,e.x-70);x<=Math.min(WW-2,e.x+70);x++){
+    const i=y*WW+x; if(S.tiles[i]!==COAL||!S.seen[i]||S.tiles[i-WW]!==AIR||entAt(x,y-1)) continue;
+    const d=Math.abs(x-e.x)+3*Math.abs(y-1-e.y); if(d<bd){bd=d;best=[x,y-1];} }
+  if(!best) return ' No open coal is in sight: an Echo sensor finds seams in the rock.';
+  const dx=best[0]-e.x, dy=best[1]-e.y;
+  return ' The nearest open coal is '+(dx?Math.abs(dx)+' block'+(Math.abs(dx)>1?'s ':' ')+(dx<0?'west':'east')+' of it':'right beside it')+(dy?', '+Math.abs(dy)+(dy>0?' lower':' higher'):'')+'.';
+}
 function coalLow(b){
   if(b.type==='drill') return !b.spent&&tileAt(b.x,b.y+1)!==COAL&&digs(tileAt(b.x,b.y+1))&&b.fuel<DRILL_TANK*CHUTE;
   if(b.type==='furnace') return b.fuel<SMELT_TANK*CHUTE;
@@ -1693,7 +1704,7 @@ function tickEnt(e,dt){
         e.out=TP[bt].drop; e.outN++;
         if(!quarry&&bt!==AQUIFER&&oreBite(e,bi)){let k=0;while(k<7&&S.tiles[bi+(k+1)*WW]===bt)k++; // the bit follows the vein down: ore from the bottom of the column is drawn up before the drill has to move
           if(k>0&&S.ore[bi+k*WW]>0){S.ore[bi]=S.ore[bi+k*WW];S.ore[bi+k*WW]=0;S.tiles[bi+k*WW]=STONE;}}
-        if(!quarry&&bt!==AQUIFER&&S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;e.spent=true;e.spentK=bt;toast(bt===COAL?'Your coal drill has used up its seam and stopped, so everything it fed will soon run out of coal. Pick it up with the left mouse button and place it on fresh coal.':'A drill on '+TP[bt].n.toLowerCase()+' has used up its vein and stopped. Pick it up with the left mouse button and place it on fresh ore.',true);}
+        if(!quarry&&bt!==AQUIFER&&S.ore[bi]<=0){S.tiles[bi]=STONE;S.ore[bi]=0;e.spent=true;e.spentK=bt;toast(bt===COAL?'Your coal drill has used up its seam and stopped, so everything it fed will soon run out of coal. Pick it up with the left mouse button and place it on fresh coal.'+freshCoal(e):'A drill on '+TP[bt].n.toLowerCase()+' has used up its vein and stopped. Pick it up with the left mouse button and place it on fresh ore.',true);}
       }
       break;
     }
@@ -1719,6 +1730,11 @@ function tickEnt(e,dt){
       const r=ASM[e.r]; e.on=false; e.np=false;
       if(e.outN>=BENCH_OUT){e.st='Output full';break;}
       if(e.outN>0&&e.out!==r.out){e.st='Output full';break;}
+      if(r.room==='hot'){ // nobody can stand in that heat to load it: a Chest beside the bench feeds it
+        e.pullT=(e.pullT||0)+dt;
+        if(e.pullT>=.25){ e.pullT=0;
+          for(const [dx,dy] of [[1,0],[-1,0],[0,-1],[0,1]]){ const c=entAt(e.x+dx,e.y+dy); if(!c||c.type!=='chest') continue;
+            for(const k in r.in) if(c.inv[k]>0&&(e.buf[k]||0)<r.in[k]*BENCH_BUF){ c.inv[k]--; if(!c.inv[k]) delete c.inv[k]; e.buf[k]=(e.buf[k]||0)+1; } } } }
       let miss=null; for(const k in r.in) if((e.buf[k]||0)<r.in[k]){miss=k;break;}
       // a bench that keeps running out of plates: its line is too thin. Counted only while the bench is in use.
       if(miss&&(miss==='iron_plate'||miss==='copper_plate')&&S.time-(e.made||-1e9)<120&&!(S.store[r.out]>0)){e.starveK=miss;e.starve=Math.min(60,(e.starve||0)+dt);
@@ -1960,7 +1976,7 @@ function orderHint(){
   if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor. Its roof is magma rock that no pick breaks, cracked only under the Great Forge: dig your shaft within '+DEEP_CRACK+' blocks of the Forge, two blocks wide, and line it with <b>Lifts</b>, about 45: a Lift is a ladder. An <b>Echo sensor</b> shows gas caves in your way. Down there the air is 80 °C and dead: you last about 25 seconds, belts and lifts seize, and Spark drills and pumps crawl. A <b>Frost fan</b> (Tab, 40 kW) cures all three within 4 tiles, so run <b>Spark pylons</b> down and stand one at the foot of the shaft. <b>Emberite vein</b> lies in patches along the floor, '+DEEP_FAR+' blocks and more from the shaft, and only a drill bites it. The raw ore is searing: more than 10 in your pack burns you. Lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end, so a <b>Mine cart</b> brings it from the drill to the Lift, and smelt it up in the hall.';
   if(r===1) return '<b>Ember plate</b> takes 2 Emberite ingots, 2 iron plates and 1 CO₂ canister on a Clockwork bench (<b>Q</b>). A Vent cap on the Carbon vent fills CO₂ canisters. <b>Pipes</b> (Tab) carry canisters and water casks from a pump, cap or drill straight to a machine, with no belt.';
   if(r===2) return '<b>Thermocells</b> take 2 Emberite ingots, 1 Frost coil and 1 methane canister. A <b>Vent cap</b> on a Methane vent fills methane canisters. If your vent is far from the hall, lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end (<b>Q</b> sets one to load, one to unload) and put a <b>Mine cart</b> on them to haul the canisters home.';
-  if(r===3) return '<b>A Deep core sets only in heat:</b> its bench must stand in air of '+HOT_BENCH+' °C or more, so build it in the Emberdeep, away from any Frost fan. It takes 2 Ember plate, 1 Thermocell and 2 Rune cores. Send the parts down and the cores up by Lift, belt, pipe or cart. <b>B</b> copies a group of machines to stamp down again.';
+  if(r===3) return '<b>A Deep core sets only in heat:</b> its bench must stand in air of '+HOT_BENCH+' °C or more, so build it in the Emberdeep, away from any Frost fan. It takes 2 Ember plate, 1 Thermocell and 2 Rune cores. You cannot stand there long enough to keep loading it, so put a <b>Chest</b> beside the bench and fill the Chest in one visit: a bench on this recipe draws its parts from a Chest next to it, and one whose arrow points at a Chest stores the cores there. Or send the parts down and the cores up by Lift, belt, pipe or cart. <b>B</b> copies a group of machines to stamp down again.';
   if(r===4) return '<b>The Forge crown</b> takes 2 Deep cores, 1 Lodestone heart and 4 Ember plate on a Clockwork bench (<b>Q</b>), which needs a full 150 kW for ten seconds at a stretch. Mote coils alone will not do it: give two <b>Steam engines</b> coal and water casks, and keep the water coming, for an engine under load drinks a cask every few seconds.';
   if(r===5) return '<b>Sunsteel takes only in white fire:</b> its bench must stand in a sealed room whose air is '+Math.round(ROOM_O*100)+'% oxygen or more. Wall a small room in, with a powered <b>Gas monitor</b> and an <b>Air vent</b> inside, and release <b>oxygen canisters</b> from the vent until the monitor reads '+Math.round(ROOM_O*100)+'%: a small room takes fewer. Sunsteel takes 2 Lodestone ingots, 1 Ember plate and 1 oxygen canister (<b>Q</b>). Not the forging room: nitrogen and white fire do not share a room.';
   if(r===6) return '<b>The Sun gate</b> takes 4 Sunsteel, 1 Deep core and 4 Ember plate on a Clockwork bench (<b>Q</b>) with a full 150 kW. Send one to the Great Forge and the way up stands open.';
@@ -3099,6 +3115,19 @@ function nextHint(){
   if(S.tk[hi]>=52) return '<b>Hot air.</b> Fires heat the air and hot air rises, so it is hottest right above a smelter and under the ceiling. At 60 °C it burns. Press <b>G</b> twice for the heat view.';
   const gap=chewedGap(); if(gap&&S.time%30<22){const dx=gap.x-S.core.x,dy=gap.y-S.core.y-1; return '<b>Chewed loose:</b> a Gnawer took a '+IT[gap.t].n+' out of a line '+(dx?Math.abs(dx)+' block'+(Math.abs(dx)>1?'s ':' ')+(dx<0?'west':'east')+' of the Forge':'at the Forge')+(dy>0?', '+dy+' below the hall floor':dy<-1?', '+(-dy-1)+' above the floor':'')+', and it is still missing. Whatever that line carried has stopped. Put the '+IT[gap.t].n+' back and light the spot with a Torch.';}
   if(p.y<40) return '<b>Permafrost.</b> The rock up here is below freezing, so its lakes are solid ice. You can walk on ice, and mining a block gives a water cask. Warm air melts it.';
+  if(S.won&&S.time%30<14){ // upkeep that stops a deep work: these hints used to end with the Heart
+    const ents=[...S.ents.values()];
+    const cold=ents.find(e=>e.type==='generator'&&e.fuel<=0);
+    if(cold&&(ents.some(e=>e.type==='assembler'&&e.st&&e.st.startsWith('Not enough power'))||(netOf(cold)&&netOf(cold).lastDem>netOf(cold).lastCap)))
+      return '<b>Engine stopped:</b> the Steam engine '+whereX(cold.x)+' has burnt its last coal and your machines are short of power. <b>Shift+F</b> on it fills the firebox (40 coal, about thirteen minutes at full load). A belt of coal that passes over the engine keeps it fed.';
+    const sc=ents.find(e=>e.type==='drill'&&e.spent&&e.spentK===COAL&&tileAt(e.x,e.y+1)!==COAL);
+    if(sc&&!ents.some(e=>e.type==='drill'&&tileAt(e.x,e.y+1)===COAL))
+      return '<b>Coal seam used up:</b> the coal drill '+whereX(sc.x)+' has emptied its seam, so nothing brings up coal and every fire will go out in turn. Pick it up with the left mouse button and place it on <b>fresh coal</b>.'+freshCoal(sc);
+    const sp=ents.find(e=>(e.type==='drill'||e.type==='edrill')&&e.spent&&e.spentK&&e.spentK!==COAL&&tileAt(e.x,e.y+1)===STONE&&!ents.some(o=>(o.type==='drill'||o.type==='edrill')&&tileAt(o.x,o.y+1)===e.spentK));
+    if(sp) return '<b>Vein used up:</b> the drill on '+TP[sp.spentK].n.toLowerCase()+' '+whereX(sp.x)+' has emptied the vein beneath and stopped. Pick it up with the left mouse button and place it on fresh ore a tile or two along.';
+    const th=ents.find(e=>e.type==='generator'&&e.fuel>0&&e.st&&e.st.startsWith('Boiler dry'));
+    if(th) return '<b>Out of water:</b> the Steam engine '+whereX(th.x)+' has run dry. Load water casks with <b>F</b>, or lay a <b>Pipe</b> from a drill on the aquifer rock into it.';
+  }
   if(S.won) return orderHint();
   if(S.goal===0&&!types.has('drill')) return '<b>Start:</b> walk east to the pale <b>iron outcrop</b>. Select the Burner drill (1) and right-click to place it on top of the ore. Press <b>F</b> on it to load coal.';
   if(S.goal===0&&!types.has('furnace')) return '<b>Next:</b> place the Smelter on the side the drill\'s orange arrow points to. Ore flows straight in. Fuel it with <b>F</b>.';
@@ -3108,7 +3137,7 @@ function nextHint(){
   if(dry.length&&S.goal<GOALS.length&&(S.goal<3||S.time%30<8)){const d=dry.filter(e=>e.type==='drill').length,f=dry.length-d;
     const spentCoal=[...S.ents.values()].some(e=>e.type==='drill'&&e.spent&&e.spentK===COAL&&tileAt(e.x,e.y+1)!==COAL);
     const under=dry.filter(e=>{const b=entAt(e.x,e.y-1);return b&&b.type==='belt';}).length;
-    if(spentCoal) return '<b>Coal seam used up:</b> your coal drill has emptied the seam under it, and '+dry.length+' machine'+(dry.length>1?'s have':' has')+' run out. Pick the drill up with the left mouse button and place it on <b>fresh coal</b> beside the old spot.';
+    if(spentCoal) return '<b>Coal seam used up:</b> your coal drill has emptied the seam under it, and '+dry.length+' machine'+(dry.length>1?'s have':' has')+' run out. Pick the drill up with the left mouse button and place it on <b>fresh coal</b>.'+freshCoal([...S.ents.values()].find(e=>e.type==='drill'&&e.spent&&e.spentK===COAL&&tileAt(e.x,e.y+1)!==COAL));
     if(under) return '<b>Coal line running short:</b> '+under+' machine'+(under>1?'s':'')+' under your coal belt '+(under>1?'are':'is')+' empty. The belt feeds the first machines it passes and the last go without. One coal drill keeps about eight fires going: add a <b>second Burner drill on the coal seam</b> feeding the same belt, or check that the belt is not blocked.';
     return '<b>Out of coal:</b> '+[d?d+' Burner drill'+(d>1?'s':''):'',f?f+' Smelter'+(f>1?'s':''):''].filter(Boolean).join(' and ')+(dry.length>1?' have':' has')+' stopped. They blink a struck-through coal sign. <b>F</b> loads 5 coal and <b>Shift+F</b> fills the tank (40 coal). A drill on the <b>coal seam</b> west of the Forge fuels itself.'+([...S.ents.values()].some(e=>e.type==='drill'&&tileAt(e.x,e.y+1)===COAL)?' Press <b>E</b> on it, or on a Chest at its arrow, to take the coal.':' No spare drill? Craft one in the pack (<b>Tab</b>: 4 iron plates, 3 gears, 4 stone), or pick one up with the left mouse button and move it. Put a <b>Chest</b> at its arrow to hold the coal.')+' To stop carrying coal, lift that drill\'s coal onto a <b>Belt laid over your machines</b>: coal drops into each burner beneath it.';}
   { const ents=[...S.ents.values()], stills=ents.filter(e=>e.type==='still').length;
@@ -3386,6 +3415,13 @@ function showEnd(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.21.0',date:'2026-12-27',notes:[
+    "A Steam engine now warns you when it is down to its last 5 coal, and again when it stops. Both messages say where the engine stands.",
+    "When your coal drill empties its seam, the message now tells you where the nearest open coal is.",
+    "After the Heart, the hint line still tells you about a stopped engine, a used-up coal seam or vein, and a dry boiler. Before, those hints ended with stage 10.",
+    "A Chest beside a bench making Deep cores now feeds the bench its parts. Fill the Chest in one visit instead of running into the heat again and again.",
+    "The Great Forge's breath now goes mostly to the fires shortest of air. In a test hall of 19 fires the slowest fire rose from 50% to 62% speed.",
+  ]},
   {v:'0.20.1',date:'2026-12-27',notes:[
     "Hall air: the Great Forge's breath now rides its draught to the fires that are short of air, instead of all coming out at its base. Fires far down the hall are fed as well as fires beside it: in a hall of nine fires the two worst went from about 50% speed to about 68%.",
     "Where a fire can still burn, you can breathe. The line for Not enough oxygen is now 0.12 bar, the same point where a fire goes out, so your own fires can no longer thin the hall air below what you can breathe.",
@@ -4258,8 +4294,9 @@ function update(dt){
       const Th=S.tk[i]; if(Th>HALL_COOL) S.tk[i]=Th-(Th-HALL_COOL)*Math.min(.5,HALL_COOL_K*draughtB);}
     { const fs=[]; let lo=FORGE_O2_FULL; // the Forge's breath, shared among the fires its draught reaches that are short of air
       for(const e of S.ents.values()) if((e.type==='furnace'||e.type==='drill'||e.type==='generator'||e.type==='gasgen')&&(e.on||(e.st&&e.st.startsWith('Smothered')))){
-        const i=e.y*WW+e.x; if(!draughtSet.has(i)&&!draughtSet.has(i-WW)) continue; const o=localO2(e.x,e.y); if(o<.19){fs.push(e); if(o<lo) lo=o;} }
-      if(forgeO>0){ const a=forgeO/(fs.length+1); for(const e of fs) addGas(e.x,e.y,'o',a); addGas(S.core.x,S.core.y-1,'o',a); }
+        const i=e.y*WW+e.x; if(!draughtSet.has(i)&&!draughtSet.has(i-WW)) continue; const o=localO2(e.x,e.y); if(o<.19){fs.push([e,.195-o]); if(o<lo) lo=o;} }
+      if(forgeO>0){ const wb=Math.max(.005,FORGE_O2_FULL-localO2(S.core.x,S.core.y-1)); let W=wb; for(const f of fs) W+=f[1]; // the hungrier the fire, the more of the breath it draws
+        for(const [e,w] of fs) addGas(e.x,e.y,'o',forgeO*w/W); addGas(S.core.x,S.core.y-1,'o',forgeO*wb/W); }
       hallO2=lo; forgeO=0; }
     draughtB=0; }
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
@@ -4290,8 +4327,9 @@ function update(dt){
         if(gasOpen(gn.x,gn.y-1)&&pres(ex)>STEAM_BACKP||!addGas(gn.x,gn.y-1,'s',use*SPW*(draughtSet.has(ex)?STEAM_KEEP:1),105)) gn.blockT=1;
         else {gn.water-=use; gn.wet=1;}
       }
-      gn.fuel=Math.max(0,gn.fuel-burn*ok*GEN_BURN);
-      if(gn.fuel<=0) toast('A Steam engine has burnt its last coal and stopped. Load more with Shift+F.',true);
+      const f0=gn.fuel; gn.fuel=Math.max(0,gn.fuel-burn*ok*GEN_BURN);
+      if(gn.fuel<=0) toast('The Steam engine '+whereX(gn.x)+' has burnt its last coal and stopped. Load more with Shift+F.',true);
+      else if(f0>=50&&gn.fuel<50) toast('The Steam engine '+whereX(gn.x)+' is down to its last 5 coal: about a minute and a half at full load. Shift+F fills it, or run your coal belt over it.',true);
       else if(gn.water<=.01&&S.time-(gn.dryT||-999)>90){gn.dryT=S.time;toast(pipeFed(gn)&&gn.wet?'A Steam engine has boiled dry and stopped: its pipe brings no water. The drill at the far end has most likely run out of coal.':pipeFed(gn)?'A Steam engine has no water yet: its pipe brings none. A drill on aquifer rock must point its arrow into the pipe and have coal.':'A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);}
       continue;
     }

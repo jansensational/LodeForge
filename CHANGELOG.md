@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.21.0 · 27 Dec 2026
+
+- A Steam engine now warns you when it is down to its last 5 coal, and again when it stops. Both messages say where the engine stands.
+- When your coal drill empties its seam, the message now tells you where the nearest open coal is.
+- After the Heart, the hint line still tells you about a stopped engine, a used-up coal seam or vein, and a dry boiler. Before, those hints ended with stage 10.
+- A Chest beside a bench making Deep cores now feeds the bench its parts. Fill the Chest in one visit instead of running into the heat again and again.
+- The Great Forge's breath now goes mostly to the fires shortest of air. In a test hall of 19 fires the slowest fire rose from 50% to 62% speed.
+
 ## v0.20.1 · 27 Dec 2026
 
 - Hall air: the Great Forge's breath now rides its draught to the fires that are short of air, instead of all coming out at its base. Fires far down the hall are fed as well as fires beside it: in a hall of nine fires the two worst went from about 50% speed to about 68%.

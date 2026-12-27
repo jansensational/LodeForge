@@ -712,8 +712,9 @@ function placeDeep(W){
     const air=inside&&y>=top&&y<floor, m=fbm(x/6,7,sd+502,2), em=fbm(x/5,9,sd+503,2);
     let t=STONE, ore=0;
     if(air) t=AIR;
-    else if(inside&&y===floor){ if(m>.56) t=MAGMA; else if(em>.6){t=EMBER;ore=60;} }
+    else if(inside&&y===floor){ if(m>.56) t=MAGMA; else if(em>.6&&Math.abs(x-cx)>=DEEP_FAR){t=EMBER;ore=60;} }
     else if(inside&&y===floor+1&&m>.56) t=MAGMA;
+    else if(inside&&y<top&&Math.abs(x-cx)>DEEP_CRACK) t=MAGMA; // the roof is magma rock no pick breaks, cracked open only under the Great Forge
     W.tiles[i]=t; W.ore[i]=ore;
     W.go[i]=0;W.gm[i]=0;W.gh[i]=0;W.gs[i]=0;W.wa[i]=0;W.ic[i]=0;W.gc[i]=0;W.gn[i]=0;
     if(air){const f=293/(DEEP_AIR_T+273);W.go[i]=.06*f;W.gc[i]=.3*f;W.gn[i]=.66*f;}
@@ -1199,6 +1200,7 @@ function rebuildNets(){
 const kwOf=e=>(e.type==='assembler'&&ASM[e.r]&&ASM[e.r].kw)||CONSUMER[e.type];
 // The Emberdeep is hard on machines: in air of 60 °C or more down there belts, lifts and splitters seize,
 // and Spark drills and pumps crawl. A Frost fan nearby cures both. Rails, carts and pipes are iron and do not mind.
+const DEEP_CRACK=8, DEEP_FAR=20; // the way down is within 8 blocks of the Forge; the Emberite starts 20 blocks out
 const DEEP_SLOW=.2, SEAR_FREE=10, SEAR_RATE=.005;
 const deepHot=e=>e.y>=S.core.y+1+DEEP_Y&&S.tk[e.y*WW+e.x]>=T_HOT;
 let seizeT=-99, searT=-99;
@@ -1261,7 +1263,7 @@ const noOre=e=>(e.type==='drill'||e.type==='edrill')&&(!digs(tileAt(e.x,e.y+1))|
 // the name of an engine on this network that has run out of fuel or water, if there is one
 function stoppedEngine(n){for(const g of S.ents.values()) if((g.type==='generator'||g.type==='gasgen')&&netOf(g)===n&&!g.on&&g.st&&/^(Needs|Boiler dry)/.test(g.st)) return (g.type==='generator'?'Steam engine':'Gas engine')+' on this network has '+(/^Boiler dry/.test(g.st)?'run dry: give it water':'stopped: refuel it');return null;}
 const forgeFoul=()=>pp(S.gc,S.core.y*WW+S.core.x-1)>=.08||pp(S.gc,S.core.y*WW+S.core.x+1)>=.08; // the flue has lost the race: the air at the Forge's own base is turning bad
-const warnT={}, airWarn=prob=>forgeFoul()?AIR_WARN[prob].replace('The air by the Great Forge stays clean.','Even the air by the Great Forge is turning bad: your fires outrun its flue. Spark drills burn nothing, and CO₂ drains into any pit or shaft dug in the floor.'):AIR_WARN[prob];
+const warnT={}, airWarn=prob=>forgeFoul()?AIR_WARN[prob].replace('The air by the Great Forge stays clean.','Even the air by the Great Forge is turning bad: your fires outrun its flue. Spark drills burn nothing, and CO₂ drains into any pit or shaft dug in the floor.'):prob==='Scorching heat'&&S.player.y>=S.core.y+DEEP_Y-2?'The Emberdeep is 80 °C and is burning you: you have about 25 seconds. Climb back up the shaft to recover. A Frost fan cools the air 4 tiles around it.':AIR_WARN[prob];
 const outOfCoal=e=>(e.type==='drill'&&!e.spent&&e.fuel<=0&&digs(tileAt(e.x,e.y+1))&&tileAt(e.x,e.y+1)!==COAL)||(e.type==='furnace'&&e.fuel<=0&&e.inN>0);
 let lodeTold=false;
 const HEAVY='lode_ore'; // too heavy for the pack: it moves only on belts and lifts
@@ -1365,6 +1367,7 @@ function pipeNet(p){
 }
 function pipeTakers(net){const t=[];for(const a of net)for(const [dx,dy] of N4){const n=entAt(a.x+dx,a.y+dy);if(n&&PIPE_TAKERS.has(n.type)&&!t.includes(n))t.push(n);}
   return t.sort((a,b)=>(a.type==='core')-(b.type==='core'));} // the Great Forge last: it keeps whatever nothing else wants
+const pipeFed=g=>N4.some(([dx,dy])=>{const n=entAt(g.x+dx,g.y+dy);return !!n&&n.type==='pipe';});
 function pipeDeliver(p,item){
   if(!FLUID(item)) return false;
   const net=pipeNet(p), takers=pipeTakers(net); if(!takers.length) return false;
@@ -1729,7 +1732,7 @@ function tickEnt(e,dt){
         e.heat=canFire?Math.min(1,e.heat+dt/STEAM_WARM):Math.max(0,e.heat-dt/30);
       }
       if(e.fuel<=0){e.st=e.type==='gasgen'?'Needs methane or hydrogen canisters (F)':'Needs coal (F to insert)';break;}
-      if(boiler&&e.water<=.01){e.st='Boiler dry: stand it in a pool or feed water casks (F). A drill on the aquifer rock just west of the Forge brings up casks without end';break;}
+      if(boiler&&e.water<=.01){e.st=pipeFed(e)?'Boiler dry: its pipe brings no water. See that the drill at the far end still has coal':'Boiler dry: stand it in a pool or feed water casks (F). A drill on the aquifer rock just west of the Forge brings up casks without end';break;}
       if(!n){e.st='Not connected: put it inside a pylon\'s shaded area';break;}
       if(e.air<.05){e.st='Smothered: no oxygen for its fire';e.air=1;break;} // retry next tick
       if(boiler&&e.blockT>0){e.blockT-=dt;e.st='Exhaust blocked: the air above is over '+STEAM_BACKP+' bar, too dense for spent steam to escape';break;}
@@ -1925,7 +1928,7 @@ function checkOrder(){
 }
 function orderHint(){
   const r=S.rank||0;
-  if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor, all along it. Dig a shaft two blocks wide and line it with <b>Lifts</b> all the way, about 45: a Lift is a ladder. An <b>Echo sensor</b> shows gas caves in your way. Down there the air is 80 °C and dead: you last about 25 seconds, belts and lifts seize, and Spark drills and pumps crawl. A <b>Frost fan</b> (Tab, 40 kW) cures all three within 4 tiles, so run <b>Spark pylons</b> down and stand one at the foot of the shaft. <b>Emberite vein</b> lies in patches along the floor: only a drill bites it. The raw ore is searing, and more than 10 in your pack burns you: lay <b>Rails</b> with a <b>Cart stop</b> at each end, so a <b>Mine cart</b> takes it from the drill to the Lift, and smelt it up in the hall.';
+  if(r===0) return '<b>The Emberdeep</b> lies about '+DEEP_Y+' blocks under the hall floor. Its roof is magma rock that no pick breaks, cracked only under the Great Forge: dig your shaft within '+DEEP_CRACK+' blocks of the Forge, two blocks wide, and line it with <b>Lifts</b>, about 45: a Lift is a ladder. An <b>Echo sensor</b> shows gas caves in your way. Down there the air is 80 °C and dead: you last about 25 seconds, belts and lifts seize, and Spark drills and pumps crawl. A <b>Frost fan</b> (Tab, 40 kW) cures all three within 4 tiles, so run <b>Spark pylons</b> down and stand one at the foot of the shaft. <b>Emberite vein</b> lies in patches along the floor, '+DEEP_FAR+' blocks and more from the shaft, and only a drill bites it. The raw ore is searing: more than 10 in your pack burns you. Lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end, so a <b>Mine cart</b> brings it from the drill to the Lift, and smelt it up in the hall.';
   if(r===1) return '<b>Ember plate</b> takes 2 Emberite ingots, 2 iron plates and 1 CO₂ canister on a Clockwork bench (<b>Q</b>). A Vent cap on the Carbon vent fills CO₂ canisters. <b>Pipes</b> (Tab) carry canisters and water casks from a pump, cap or drill straight to a machine, with no belt.';
   if(r===2) return '<b>Thermocells</b> take 2 Emberite ingots, 1 Frost coil and 1 methane canister. A <b>Vent cap</b> on a Methane vent fills methane canisters. If your vent is far from the hall, lay <b>Rails</b> along the floor with a <b>Cart stop</b> at each end (<b>Q</b> sets one to load, one to unload) and put a <b>Mine cart</b> on them to haul the canisters home.';
   if(r===3) return '<b>A Deep core sets only in heat:</b> its bench must stand in air of '+HOT_BENCH+' °C or more, so build it in the Emberdeep, away from any Frost fan. It takes 2 Ember plate, 1 Thermocell and 2 Rune cores. Send the parts down and the cores up by Lift, belt, pipe or cart. <b>B</b> copies a group of machines to stamp down again.';
@@ -3338,6 +3341,14 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.19.3',date:'2026-12-26',notes:[
+    "The roof of the Emberdeep is now magma rock that no pick breaks. It is cracked open only under the Great Forge: dig your shaft within 8 blocks of the Forge.",
+    "Emberite veins now lie 20 blocks and more from the shaft, so the ore has a long, hot way back: lay Rails and run a Mine cart, with a Frost fan at each end.",
+    "The first deep work hint explains all of this step by step.",
+    "The heat warning in the Emberdeep now says how long you have and that a Frost fan cools the air (it used to say to go lower, which is wrong down there).",
+    "A Steam engine fed by a pipe that runs dry now says to check the drill at the far end for coal.",
+    "Replayed all five deep works with Frost fans, a cart line, lifts and pipes: about 65 minutes from the first shaft block to the crown.",
+  ]},
   {v:'0.19.2',date:'2026-12-26',notes:[
     "The Emberdeep is now very hard without a Frost fan. Its air is 80 °C, so you last about 25 seconds. Down there in air of 60 °C or more, belts, lifts and splitters seize, and Spark drills and Gas pumps run at one fifth speed. A Frost fan within 4 tiles cures all of it.",
     "Raw Emberite ore is searing: more than 10 pieces in your pack burns you, faster the more you carry, and if you pass out the extra is lost. Ingots are safe. Let a drill hand the ore to a Mine cart and a cooled Lift carry it up.",
@@ -4199,7 +4210,7 @@ function update(dt){
       }
       gn.fuel=Math.max(0,gn.fuel-burn*ok*GEN_BURN);
       if(gn.fuel<=0) toast('A Steam engine has burnt its last coal and stopped. Load more with Shift+F.',true);
-      else if(gn.water<=.01&&S.time-(gn.dryT||-999)>90){gn.dryT=S.time;toast('A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);}
+      else if(gn.water<=.01&&S.time-(gn.dryT||-999)>90){gn.dryT=S.time;toast(pipeFed(gn)?'A Steam engine has boiled dry and stopped: its pipe brings no water. The drill at the far end has most likely run out of coal.':'A Steam engine has boiled dry and stopped. Give it water casks with F, or stand it beside a pool.',true);}
       continue;
     }
     gn.air=burnAir(gn,.08*burn);

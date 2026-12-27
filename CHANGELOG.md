@@ -4,6 +4,15 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.19.3 · 26 Dec 2026
+
+- The roof of the Emberdeep is now magma rock that no pick breaks. It is cracked open only under the Great Forge: dig your shaft within 8 blocks of the Forge.
+- Emberite veins now lie 20 blocks and more from the shaft, so the ore has a long, hot way back: lay Rails and run a Mine cart, with a Frost fan at each end.
+- The first deep work hint explains all of this step by step.
+- The heat warning in the Emberdeep now says how long you have and that a Frost fan cools the air (it used to say to go lower, which is wrong down there).
+- A Steam engine fed by a pipe that runs dry now says to check the drill at the far end for coal.
+- Replayed all five deep works with Frost fans, a cart line, lifts and pipes: about 65 minutes from the first shaft block to the crown.
+
 ## v0.19.2 · 26 Dec 2026
 
 - The Emberdeep is now very hard without a Frost fan. Its air is 80 °C, so you last about 25 seconds. Down there in air of 60 °C or more, belts, lifts and splitters seize, and Spark drills and Gas pumps run at one fifth speed. A Frost fan within 4 tiles cures all of it.

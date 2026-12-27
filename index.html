@@ -3273,7 +3273,7 @@ function updateTip(){
       case 'pole': case 'generator': case 'gasgen': {
         const nm={pole:'Spark pylon',generator:'Steam engine',gasgen:'Gas engine'}[e.type];
         h=`<div class="t">${nm}</div>${e.st&&e.type!=='pole'?`<div class="s">${e.st}</div>`:''}<div class="m">${netLine(e)}</div>`;
-        if(e.type==='generator') h+=`<div class="m">Fuel ${Math.ceil(e.fuel)} s at full load · water ${(e.water||0).toFixed(1)} / ${STEAM_TANK} · boiler ${Math.round((e.heat||0)*100)}%</div><div class="m">Coal fire boils water; the steam turns the turbine, then vents above as hot steam that condenses and drips. Draws water from a pool around it · F insert coal or water casks</div>`;
+        if(e.type==='generator') h+=`<div class="m">Fuel ${Math.ceil(e.fuel)} s at full load · water ${(e.water||0).toFixed(1)} / ${STEAM_TANK} · boiler ${Math.round((e.heat||0)*100)}%</div><div class="m">Coal fire boils water; the steam turns the turbine, then vents above as hot steam. In the hall the Great Forge's chimney takes most of it; in a closed room or cave it condenses and drips. Draws water from a pool around it · F insert coal or water casks</div>`;
         if(e.type==='gasgen') h+=`<div class="m">Fuel ${Math.ceil(e.fuel)} s at full load · ${e.fuelK==='h'?'hydrogen + oxygen → water':'methane + oxygen → CO₂ + water'} · F insert canisters</div>`;
         break;}
       case 'pipe': {const net=pipeNet(e), tk=pipeTakers(net); h=`<div class="t">Pipe</div><div class="m">A run of ${net.length} pipe${net.length>1?'s':''} · ${tk.length?'feeds '+[...new Set(tk.map(n=>n.type==='core'?'the Great Forge':IT[n.type].n))].join(', '):'no machine stands against it yet'}</div><div class="m">Carries water casks and gas canisters. Point a pump, Vent cap or drill at any pipe of the run.</div>`;break;}
@@ -3347,6 +3347,11 @@ function showWin(){
 // The changelog, newest first. Each release adds an entry here, and its notes also go into version.json
 // (so older copies can show what the update brings) and CHANGELOG.md (for GitHub).
 const CHANGELOG=[
+  {v:'0.19.5',date:'2026-12-26',notes:[
+    "Shafts no longer flood from Steam engines: in the hall, the Great Forge's chimney now takes nine tenths of an engine's spent steam before it can condense and rain into pits and shafts. In a test, a shaft took in about three quarters less water.",
+    "The hall runs cooler: the chimney also carries off heat above 38 °C. With two Steam engines and eight fires the hottest spot fell from about 60 °C, which burns, to about 47 °C.",
+    "An engine in a closed room or a cave keeps all its steam, as before. The Emberdeep is not cooled.",
+  ]},
   {v:'0.19.4',date:'2026-12-26',notes:[
     "Glowmoss planters now grow Stalkwood: about one every 45 seconds under a Mote lamp, slower by torchlight, up to 8 at a time. Press E on the planter to take it. Cave mushrooms never grew back, so wood for pylons, rails and chests could run out for good.",
     "New hint, Chewed loose: when a Gnawer takes a Lift, Belt, Pipe or Rail out of a line, the hint says where the gap is until you put the piece back. A chewed Lift used to stop Lodestone with no sign of why.",
@@ -4107,6 +4112,8 @@ let last=performance.now(), saveT=0, simT=0, waterFlip=0;
 const O2_TOXIC=1.6, O2_MIN=.14, CO2_TOXIC=.1, CO2_WARN=.05, P_CRUSH=4;
 // CO2 comes on in stages, as it does for people: from 0.05 bar the air is stuffy (a warning, no harm yet);
 // from 0.1 bar it poisons, slowly at first (breath lasts about 3 minutes) and at full speed (45 s) by 0.2 bar.
+const STEAM_KEEP=.1, HALL_COOL=38, HALL_COOL_K=.12; // in the hall the chimney takes most spent steam before it rains into pits and shafts, and carries off heat above HALL_COOL
+let draughtSet=new Set();
 let draught=[], draughtT=0, draughtB=0; const DRAUGHT_X=95, DRAUGHT_UP=16, DRAUGHT_K=.006, CO2_DRAW=.6, CO2_FLOOR=.06; // the draught also strips CO2 that has pooled in the hall: nothing below CO2_FLOOR bar, then faster the thicker it lies
 const FORGE_N2=1.2; // kg of nitrogen a second, at most
 const FORGE_O2=.12, FORGE_O2_FULL=.22, FLUE=.15; // oxygen: enough for two smelters, two burner drills and the dwarf // kg of CO2 per second the Forge can remove: about the hall's Carbon vent plus one smelter and one burner drill
@@ -4188,10 +4195,11 @@ function update(dt){
     if(gasOpen(cx,cy)){ const seen=new Set([cy*WW+cx]); draught.push(cy*WW+cx);
       for(let q=0;q<draught.length;q++){const i=draught[q],x=i%WW,y=(i/WW)|0;
         for(const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){const j=ny*WW+nx;
-          if(Math.abs(nx-cx)>DRAUGHT_X||ny<cy-DRAUGHT_UP||ny>cy+3||seen.has(j)||!gasOpen(nx,ny)) continue; seen.add(j); draught.push(j);}} } }
+          if(Math.abs(nx-cx)>DRAUGHT_X||ny<cy-DRAUGHT_UP||ny>cy+3||seen.has(j)||!gasOpen(nx,ny)) continue; seen.add(j); draught.push(j);}} } draughtSet=new Set(draught); }
   if(draughtB>=.5){ for(const i of draught){const P=pres(i); if(P>1.3){const f=Math.min(.1,(P-1.3)*DRAUGHT_K*draughtB), fc=Math.min(.3,3*f);
       S.go[i]*=1-f;S.gn[i]*=1-f;S.gc[i]*=1-fc;S.gm[i]*=1-f;S.gh[i]*=1-f;S.gs[i]*=1-f;}
-      const pc=pp(S.gc,i); if(pc>CO2_FLOOR) S.gc[i]*=1-Math.min(.15,CO2_DRAW*(pc-CO2_FLOOR)*draughtB);} draughtB=0; }
+      const pc=pp(S.gc,i); if(pc>CO2_FLOOR) S.gc[i]*=1-Math.min(.15,CO2_DRAW*(pc-CO2_FLOOR)*draughtB);
+      const Th=S.tk[i]; if(Th>HALL_COOL) S.tk[i]=Th-(Th-HALL_COOL)*Math.min(.5,HALL_COOL_K*draughtB);} draughtB=0; }
   seenT-=dt; if(seenT<=0){seenT=.2;revealView();}
   updateDoors();
   monT-=dt; if(monT<=0||!mon){monT=1;scanMonitors();}
@@ -4217,7 +4225,7 @@ function update(dt){
       const ok=Math.min(1,gn.air), use=Math.min(gn.water,STEAM_USE*burn*ok);
       const ex=(gn.y-1)*WW+gn.x;
       if(use>0){
-        if(gasOpen(gn.x,gn.y-1)&&pres(ex)>STEAM_BACKP||!addGas(gn.x,gn.y-1,'s',use*SPW,105)) gn.blockT=1;
+        if(gasOpen(gn.x,gn.y-1)&&pres(ex)>STEAM_BACKP||!addGas(gn.x,gn.y-1,'s',use*SPW*(draughtSet.has(ex)?STEAM_KEEP:1),105)) gn.blockT=1;
         else {gn.water-=use; gn.wet=1;}
       }
       gn.fuel=Math.max(0,gn.fuel-burn*ok*GEN_BURN);

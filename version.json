@@ -1,10 +1,9 @@
 {
-  "version": "0.19.4",
+  "version": "0.19.5",
   "date": "2026-12-26",
   "notes": [
-    "Glowmoss planters now grow Stalkwood: about one every 45 seconds under a Mote lamp, slower by torchlight, up to 8 at a time. Press E on the planter to take it. Cave mushrooms never grew back, so wood for pylons, rails and chests could run out for good.",
-    "New hint, Chewed loose: when a Gnawer takes a Lift, Belt, Pipe or Rail out of a line, the hint says where the gap is until you put the piece back. A chewed Lift used to stop Lodestone with no sign of why.",
-    "A Steam engine on a dry pipe now says a drill on aquifer rock must point into the pipe and have coal.",
-    "Played a whole fresh game from stage 1 to the crown with no granted materials: about 73 minutes to the Lodestone heart and 112 minutes to the crown."
+    "Shafts no longer flood from Steam engines: in the hall, the Great Forge's chimney now takes nine tenths of an engine's spent steam before it can condense and rain into pits and shafts. In a test, a shaft took in about three quarters less water.",
+    "The hall runs cooler: the chimney also carries off heat above 38 °C. With two Steam engines and eight fires the hottest spot fell from about 60 °C, which burns, to about 47 °C.",
+    "An engine in a closed room or a cave keeps all its steam, as before. The Emberdeep is not cooled."
   ]
 }

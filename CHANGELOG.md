@@ -4,6 +4,12 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.19.5 · 26 Dec 2026
+
+- Shafts no longer flood from Steam engines: in the hall, the Great Forge's chimney now takes nine tenths of an engine's spent steam before it can condense and rain into pits and shafts. In a test, a shaft took in about three quarters less water.
+- The hall runs cooler: the chimney also carries off heat above 38 °C. With two Steam engines and eight fires the hottest spot fell from about 60 °C, which burns, to about 47 °C.
+- An engine in a closed room or a cave keeps all its steam, as before. The Emberdeep is not cooled.
+
 ## v0.19.4 · 26 Dec 2026
 
 - Glowmoss planters now grow Stalkwood: about one every 45 seconds under a Mote lamp, slower by torchlight, up to 8 at a time. Press E on the planter to take it. Cave mushrooms never grew back, so wood for pylons, rails and chests could run out for good.

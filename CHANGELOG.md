@@ -4,6 +4,14 @@ Play the latest version: https://jansensational.github.io/LodeForge/
 
 In the game, What’s new (the version number next to Controls, or the button in the pack) shows this same list.
 
+## v0.20.0 · 27 Dec 2026
+
+- A new ending. After the crown the Forge asks for two last works. Sunsteel takes only in white fire: its bench must stand in a sealed room whose air is 50% oxygen or more, filled from an Air vent. Then the Sun gate (150 kW): send one to the Forge and the way up to daylight stands open. Orders without end follow as before.
+- New machine, the Gnawer trap (Tab: 4 iron plates, 2 gears, 2 coal). It lures every Gnawer within 30 blocks on its level, even through light, and catches it. E takes the brightsalt from the shells.
+- A Burner drill bringing up water now warns you when it is down to its last 2 coal, and again when it stops, and says where it stands. It used to stop without a word and leave engines dry.
+- A Steam engine standing in a hall pool makes its water last again. In v0.19.5 the chimney took the steam that used to rain back, and a three-block pool ran dry in about a minute. Pool water now goes five times as far there, about as it did before.
+- Played a fresh game from stage 1 into stage 9 on this version: the shaft stayed dry and the hall peaked at 49 °C with an engine and eight fires running.
+
 ## v0.19.5 · 26 Dec 2026
 
 - Shafts no longer flood from Steam engines: in the hall, the Great Forge's chimney now takes nine tenths of an engine's spent steam before it can condense and rain into pits and shafts. In a test, a shaft took in about three quarters less water.
